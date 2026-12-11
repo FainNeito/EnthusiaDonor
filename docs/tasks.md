@@ -143,3 +143,19 @@ Requirements:
 - [ ] Identify an authoritative event source for gift buyer/recipient and renewal status; implement only after verified payload and deduplication behavior.
 - [ ] Verify the actual configured store URL and end-to-end live delivery in a separately authorized activation.
 - [ ] Verify the updated in-game donor message, divider wrapping, package hover, clickable store link and responsive interactive preview on actual supported clients; current HTML preview is local only.
+
+
+## Donor head emojis - source queue (test.18)
+
+- [x] Spec: head-emojis.md; fresh canonical main in an isolated branch.
+- [x] Prove: new queue tests failed compilation before implementation. Reproduced
+  optional LuckPerms class-link failure; fixed with a separate linking adapter.
+- [x] Engine: counted official snapshots, exact identity/bindings, bounded profile
+  reads, source PNG/YAML staging, stable glyphs and contextual owner permissions.
+- [x] Architecture: no pack publishing/dispatch port; no rank or sandbox writes.
+- [x] Refine: 225 backend tests pass; companion Velocity clean verify passes;
+  123 compile API descriptors exist in actual TEST LuckPerms 5.5.87.
+- [ ] GitHub exact-head CI and independent review; merge and clean merged build.
+- [ ] Verified bindings for mismatched Tebex/Minecraft UUIDs; no name-only grants.
+- [ ] Authorized TEST plugin startup, new paid-donor fixture, planned pack release
+  and player rendering acceptance. Running plugin has not been replaced.

@@ -58,3 +58,10 @@ Unit tests prove value mapping, source separation, and empty/privacy behavior. A
 - When gift or renewal identity is not established by authoritative payment data, the announcement shall not assert that identity.
 - When an in-game donation announcement has package names, it shall show the purchase or renewal package text and retain full abbreviated text on hover.
 - When rendering the in-game announcement dividers, the plugin shall use a shorter divider to reduce wrapping on typical chat widths; client-specific wrapping remains an acceptance check.
+
+## Donor head source queue
+
+See [head-emojis.md](head-emojis.md). New assets shall never trigger an automatic
+resource-pack reload or download. Owner permissions shall be restricted to the
+configured local LuckPerms server context, and inherited ranks shall not establish
+purchase eligibility. Unverified identity mismatches shall remain pending.
