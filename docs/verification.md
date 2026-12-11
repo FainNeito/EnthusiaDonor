@@ -157,3 +157,11 @@ Live Paper, PlaceholderAPI, hologram, and Tebex comparisons remain pending. This
   Names cannot bind this store's offline UUIDs automatically; verified player
   bindings and later approved startup are required. No restart or pack reload
   occurred during permission grants or feature work. Player acceptance pending.
+
+## Official donor name reconciliation
+
+- For public donor presentation, key verified names by the payment UUID. Do not change payment rows, totals, rank order, timestamps, source status, or permissions.
+- Update when the same UUID is observed on the server. In parallel, a bounded off-thread Mojang UUID lookup can resolve names of offline Java accounts. An invalid/mismatched response retains the prior presentation, and a late response does not undo a newer observation. Do not look up ownership by a reused historical name.
+- Apply the same snapshot to the monthly and all-time boards, public directory, profiles, and donor placeholders. Ambiguous name-only profile lookups must not pick a different donor; UUID lookup stays available.
+
+Verification: Maven verify passed (255 passed, one skipped). Synthetic fixtures prove same-UUID rename, preservation across payment refreshes, stale observations, reused names, malformed profiles and UUID mismatches. No server activation or live payment/name lookup was exercised.
