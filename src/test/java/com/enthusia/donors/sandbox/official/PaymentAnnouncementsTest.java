@@ -134,7 +134,7 @@ class PaymentAnnouncementsTest {
         var content=com.google.gson.JsonParser.parseString(PaymentMessages.discord(p,settings,true)).getAsJsonObject().get("content").getAsString();
         assertTrue(content.contains("renewed a subscription"));assertTrue(content.contains("Renewal: Devotee"));
         assertTrue(content.contains("https://store.enthusia.info"));assertFalse(content.contains("gifted"));
-        assertTrue(PaymentMessages.chat(p,new int[64],settings,true).toString().contains("renewed a subscription"));
+        assertTrue(PaymentMessages.chat(p,new int[64],settings,true).toString().contains("Subscription renewed"));
     }
     @Test void gameBroadcastShowsProductAndShortSingleRowDividers() {
         var base=payment("layout",now,"complete");
@@ -142,9 +142,22 @@ class PaymentAnnouncementsTest {
         var settings=new NotificationSettings(true,true,true,"","https://store.enthusia.info",false,false);
         var lines=PaymentMessages.chat(p,new int[64],settings);
         var plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
-        assertEquals("────────────────────",plain.serialize(lines.getFirst()));
+        assertEquals("────────────",plain.serialize(lines.getFirst()));
         assertEquals(plain.serialize(lines.getFirst()),plain.serialize(lines.getLast()));
         assertTrue(lines.stream().map(plain::serialize).anyMatch(line->line.contains("Purchase: Avid")));
+        assertEquals("ENTHUSIA \u25c6 DONATIONS",plain.serialize(lines.get(1)));
+        assertTrue(plain.serialize(lines.get(3)).endsWith(p.playerName()));
+        assertTrue(plain.serialize(lines.get(4)).endsWith("Donation received"));
+        assertTrue(plain.serialize(lines.get(7)).endsWith("Thank you!"));
+        assertTrue(plain.serialize(lines.get(8)).endsWith("Visit store"));
+        assertFalse(lines.stream().map(plain::serialize).anyMatch(line -> line.contains(settings.storeUrl())));
+        var gson=net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson();
+        String playerLine=gson.serialize(lines.get(3)),storeLine=gson.serialize(lines.get(8));
+        assertTrue(playerLine.contains("run_command") && playerLine.contains("/donors profile "+p.playerUuid()));
+        assertTrue(storeLine.contains("open_url") && storeLine.contains(settings.storeUrl()));
+        var shown=new NotificationSettings(true,true,true,"",settings.storeUrl(),true,false);
+        assertFalse(plain.serialize(lines.get(6)).contains(p.currency()));
+        assertTrue(plain.serialize(PaymentMessages.chat(p,new int[64],shown).get(6)).endsWith(p.amount().stripTrailingZeros().toPlainString()+" "+p.currency()));
         assertTrue(lines.stream().map(net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson()::serialize).anyMatch(line->line.contains("open_url")));
     }
     @Test void longProductNameIsAbbreviatedWithFullNameOnHover() {
