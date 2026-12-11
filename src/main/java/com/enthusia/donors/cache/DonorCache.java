@@ -9,6 +9,9 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,6 +21,13 @@ import java.util.stream.Collectors;
 
 public final class DonorCache {
     private final AtomicReference<Snapshot> snapshot = new AtomicReference<>(Snapshot.empty());
+    private List<DonorEntry> paymentRows = List.of();
+    private volatile Snapshot paymentSnapshot = Snapshot.empty();
+
+    public Snapshot paymentSnapshot() { return paymentSnapshot; }
+    private final Map<UUID, SeenName> currentNames = new HashMap<>();
+    private record SeenName(String name, Instant observedAt) { }
+
     private volatile RefreshState state = RefreshState.STARTING;
     private volatile String lastError = "";
     private volatile Instant lastRefreshAttempt;
@@ -27,7 +37,38 @@ public final class DonorCache {
         return snapshot.get();
     }
 
-    public void replace(List<DonorEntry> donors, Instant updatedAt, RefreshState newState) {
+    public synchronized void replace(List<DonorEntry> donors, Instant updatedAt, RefreshState newState) {
+        paymentRows = List.copyOf(donors);
+        paymentSnapshot = buildSnapshot(paymentRows, updatedAt);
+        var ids = donors.stream().map(DonorEntry::uuid).collect(Collectors.toSet());
+        currentNames.keySet().retainAll(ids);
+        publishDisplay(updatedAt);
+        lastSuccessfulRefresh = updatedAt;
+        state = newState;
+        lastError = "";
+    }
+
+    /** Apply a same-UUID observation to presentation only; never write it into payment history. */
+    public synchronized void observeDisplayName(UUID uuid, String name, Instant observedAt) {
+        if (uuid == null || name == null || !name.matches("[A-Za-z0-9_. -]{1,32}") || name.isBlank()
+                || observedAt == null || !snapshot.get().byUuid().containsKey(uuid)) return;
+        SeenName previous = currentNames.get(uuid);
+        if (previous != null && !observedAt.isAfter(previous.observedAt())) return;
+        currentNames.put(uuid, new SeenName(name, observedAt));
+        if (!snapshot.get().byUuid().get(uuid).name().equals(name)) publishDisplay(snapshot.get().updatedAt());
+    }
+
+    private void publishDisplay(Instant updatedAt) {
+        if (currentNames.isEmpty()) { snapshot.set(paymentSnapshot); return; }
+        var donors = paymentRows.stream().map(row -> {
+            SeenName seen = currentNames.get(row.uuid());
+            return seen == null || row.name().equals(seen.name()) ? row : new DonorEntry(row.uuid(), seen.name(),
+                    row.alltimeTotal(), row.monthlyTotal(), row.alltimeRank(), row.monthlyRank(), row.updatedAt());
+        }).toList();
+        snapshot.set(buildSnapshot(donors, updatedAt));
+    }
+
+    private static Snapshot buildSnapshot(List<DonorEntry> donors, Instant updatedAt) {
         List<DonorEntry> alltime = donors.stream()
                 .filter(d -> d.alltimeTotal().compareTo(BigDecimal.ZERO) > 0)
                 .sorted(Comparator.comparing(DonorEntry::alltimeRank))
@@ -38,13 +79,15 @@ public final class DonorCache {
                 .toList();
         Map<UUID, DonorEntry> byUuid = donors.stream()
                 .collect(Collectors.toUnmodifiableMap(DonorEntry::uuid, Function.identity(), (a, b) -> a));
-        Map<String, DonorEntry> byName = donors.stream()
-                .collect(Collectors.toUnmodifiableMap(d -> d.name().toLowerCase(), Function.identity(), (a, b) -> a));
-
-        snapshot.set(new Snapshot(alltime, monthly, byUuid, byName, updatedAt));
-        lastSuccessfulRefresh = updatedAt;
-        state = newState;
-        lastError = "";
+        Map<String, DonorEntry> byName = new HashMap<>();
+        var ambiguous = new HashSet<String>();
+        for (DonorEntry donor : donors) {
+            String name = donor.name().toLowerCase(Locale.ROOT);
+            DonorEntry previous = byName.putIfAbsent(name, donor);
+            if (previous != null && !previous.uuid().equals(donor.uuid())) ambiguous.add(name);
+        }
+        ambiguous.forEach(byName::remove);
+        return new Snapshot(alltime, monthly, byUuid, Map.copyOf(byName), updatedAt);
     }
 
     public void markAttempt() {
@@ -121,7 +164,7 @@ public final class DonorCache {
         }
 
         public Optional<DonorEntry> byName(String name) {
-            return name == null ? Optional.empty() : Optional.ofNullable(byName.get(name.toLowerCase()));
+            return name == null ? Optional.empty() : Optional.ofNullable(byName.get(name.toLowerCase(Locale.ROOT)));
         }
     }
 }

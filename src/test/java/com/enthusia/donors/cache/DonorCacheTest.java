@@ -100,6 +100,48 @@ final class DonorCacheTest {
         assertEquals("-1.24", cache.rawAmount(new BigDecimal("-1.235")));
     }
 
+    @Test
+    void renameUpdatesAllPublicIndexesWithoutChangingMoneyRanksOrPaymentFreshness() {
+        DonorCache cache = new DonorCache();
+        DonorEntry payment = donor(ALICE_ID, "OldName", "30.00", "8.00", 1, 1);
+        Instant refresh = Instant.EPOCH.plusSeconds(3);
+        cache.replace(List.of(payment), refresh, RefreshState.OK);
+        cache.observeDisplayName(ALICE_ID, "NewName", refresh.plusSeconds(1));
+        var display = cache.snapshot().byUuid(ALICE_ID).orElseThrow();
+        assertEquals("NewName", display.name());
+        assertEquals(ALICE_ID, display.uuid());
+        assertEquals(payment.alltimeTotal(), display.alltimeTotal());
+        assertEquals(payment.monthlyTotal(), display.monthlyTotal());
+        assertEquals(payment.alltimeRank(), display.alltimeRank());
+        assertEquals(payment.monthlyRank(), display.monthlyRank());
+        assertEquals(payment.updatedAt(), display.updatedAt());
+        assertEquals(display, cache.snapshot().topAlltime(1).orElseThrow());
+        assertEquals(display, cache.snapshot().topMonthly(1).orElseThrow());
+        assertEquals(display, cache.snapshot().byName("newname").orElseThrow());
+        assertTrue(cache.snapshot().byName("oldname").isEmpty());
+        assertEquals(refresh, cache.lastSuccessfulRefresh());
+        assertEquals("OldName", payment.name());
+        assertEquals("OldName", cache.paymentSnapshot().topMonthly(1).orElseThrow().name());
+
+        cache.observeDisplayName(ALICE_ID, "OldName", refresh.minusSeconds(1));
+        cache.replace(List.of(payment), refresh.plusSeconds(2), RefreshState.OK);
+        assertEquals(display, cache.snapshot().byUuid(ALICE_ID).orElseThrow(), "Older observations and new payment polls cannot undo a verified rename");
+    }
+
+    @Test
+    void reusedNamesDoNotMovePaymentsOrMakeAnAmbiguousProfileSearch() {
+        DonorCache cache = new DonorCache();
+        cache.replace(List.of(donor(ALICE_ID, "OldName", "30", "8", 1, 1),
+                donor(BOB_ID, "Bob", "20", "7", 2, 2)), Instant.EPOCH, RefreshState.OK);
+        cache.observeDisplayName(BOB_ID, "OldName", Instant.EPOCH.plusSeconds(1));
+        assertTrue(cache.snapshot().byName("OldName").isEmpty());
+        cache.observeDisplayName(ALICE_ID, "Renamed", Instant.EPOCH.plusSeconds(2));
+        assertEquals(BOB_ID, cache.snapshot().byName("OldName").orElseThrow().uuid());
+        assertEquals(ALICE_ID, cache.snapshot().byName("Renamed").orElseThrow().uuid());
+        cache.observeDisplayName(CAROL_ID, "Unrelated", Instant.EPOCH.plusSeconds(9));
+        assertTrue(cache.snapshot().byName("Unrelated").isEmpty());
+    }
+
     private static DonorEntry donor(
             UUID id,
             String name,

@@ -8,6 +8,7 @@ import com.enthusia.donors.export.JsonExportService;
 import com.enthusia.donors.export.R2UploadService;
 import com.enthusia.donors.placeholder.PlaceholderHook;
 import com.enthusia.donors.service.LeaderboardService;
+import com.enthusia.donors.service.OfficialDonorNames;
 import com.enthusia.donors.service.PlayerStatService;
 import com.enthusia.donors.storage.DonorRepository;
 import com.enthusia.donors.storage.PlayerStatRepository;
@@ -18,6 +19,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class EnthusiaDonorsPlugin extends JavaPlugin {
     private ConfigManager configManager;
     private DonorCache cache;
+    private OfficialDonorNames donorNames;
     private PlayerStatCache playerStatCache;
     private LeaderboardService leaderboardService;
     private PlayerStatService playerStatService;
@@ -41,6 +43,8 @@ public final class EnthusiaDonorsPlugin extends JavaPlugin {
                 new R2UploadService(getLogger())
         );
         leaderboardService.start();
+        donorNames = new OfficialDonorNames(this, cache, () -> !configManager.get().fakeDataEnabled());
+        donorNames.start();
 
         playerStatService = new PlayerStatService(
                 this,
@@ -67,6 +71,7 @@ public final class EnthusiaDonorsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (donorNames != null) donorNames.close();
         if (placeholderHook != null) {
             placeholderHook.unregister();
         }

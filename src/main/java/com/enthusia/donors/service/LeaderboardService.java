@@ -118,7 +118,7 @@ public final class LeaderboardService {
                 List<DonorEntry> totals = repository.rebuildTotals(config, refreshData.extraExcludedPaymentIdHashes());
                 Instant updated = Instant.now();
                 cache.replace(totals, updated, finalSuccessState);
-                DonorCache.Snapshot snapshot = cache.snapshot();
+                DonorCache.Snapshot snapshot = cache.paymentSnapshot();
                 jsonExportService.export(snapshot, cache, config);
                 r2UploadService.upload(
                         config,
