@@ -42,6 +42,23 @@ public final class MojangProfiles {
         return Optional.empty();
     }
 
+    /** Read the current Java account name by stable UUID, never by a historical name. */
+    public static Optional<String> currentName(UUID uuid, int timeoutSeconds) {
+        if (uuid == null) return Optional.empty();
+        return request("https://sessionserver.mojang.com/session/minecraft/profile/"
+                + uuid.toString().replace("-", "") + "?unsigned=false", timeoutSeconds)
+                .flatMap(body -> parseCurrentName(body, uuid));
+    }
+
+    static Optional<String> parseCurrentName(String body, UUID expected) {
+        try {
+            JsonObject root = JsonParser.parseString(body).getAsJsonObject();
+            if (!parseId(root.get("id").getAsString()).filter(expected::equals).isPresent()) return Optional.empty();
+            String name = root.get("name").getAsString();
+            return name.matches("[A-Za-z0-9_]{3,16}") ? Optional.of(name) : Optional.empty();
+        } catch (RuntimeException ignored) { return Optional.empty(); }
+    }
+
     public static Optional<URL> texture(UUID uuid, int timeoutSeconds) {
         String id = uuid.toString().replace("-", "");
         return request("https://sessionserver.mojang.com/session/minecraft/profile/" + id + "?unsigned=false", timeoutSeconds)

@@ -32,6 +32,7 @@ public final class OfficialDonorReadService implements AutoCloseable {
     private final DonorRepository repository;
     private final TebexClient tebex;
     private final DonorCache cache = new DonorCache();
+    private final OfficialDonorNames names;
     private final SharedDonorSnapshots shared;
     private final ExecutorService io = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "EnthusiaDonors-official-read");
@@ -50,6 +51,7 @@ public final class OfficialDonorReadService implements AutoCloseable {
         this.repository = new DonorRepository(plugin.getDataFolder().toPath().resolve("testing")
                 .resolve("official-tebex").resolve(sourceFingerprint(config.get().tebexApiKey())), plugin.getLogger());
         this.tebex = new TebexClient(plugin.getLogger());
+        this.names = new OfficialDonorNames(plugin, cache);
         this.shared=config.network().enabled()?new SharedDonorSnapshots(config.network(),config,cache,plugin.getDataFolder().toPath(),plugin.getLogger()):null;
     }
 
@@ -58,6 +60,7 @@ public final class OfficialDonorReadService implements AutoCloseable {
             +" | revision "+shared.revision()+" | read "+shared.readState()+" | publisher lease "+shared.ownsLease();}
 
     public void start() {
+        names.start();
         if(config.network().mode()==NetworkSettings.Mode.READER) {shared.start();return;}
         CompletableFuture.runAsync(() -> {
             try {
@@ -150,6 +153,7 @@ public final class OfficialDonorReadService implements AutoCloseable {
 
     @Override public void close() {
         closed = true;
+        names.close();
         if (schedule != null) schedule.cancel();
         if(shared!=null)shared.close();
         io.shutdownNow();
