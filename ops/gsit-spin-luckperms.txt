@@ -1,0 +1,6 @@
+lp group default permission set r=^gsit[.]spin$ false
+lp group devotee permission set gsit.spin true
+lp group devotee-founder permission set gsit.spin true
+lp group glorious permission set gsit.spin true
+lp group glorious-founders permission set gsit.spin true
+lp group default permission unset gsit.spin
