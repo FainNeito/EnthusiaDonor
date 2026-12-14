@@ -387,8 +387,9 @@ public final class TestRuntime implements CommandExecutor,TabCompleter,Listener,
         if(!closed)io.execute(() -> {try{engine.database().finish(id,channel,status,detail);}catch(Exception ex){plugin.getLogger().warning("Could not store test dispatch receipt; do not blindly resend.");}});
     }
     private void discordPreview(CommandSender sender,Notice n){watch(sender,discord.send(n,settings),r -> reply(sender,"Discord: "+r.state()+" — "+r.detail()));}
-    public void storeLink(Player p){p.closeInventory();if(settings.storeUrl().isBlank()){reply(p,"Set store-url in testing.yml and use /edonors reload.");return;}
-        p.sendMessage(Component.text("[TEST] Visit the Enthusia Store",NamedTextColor.GREEN).decorate(TextDecoration.UNDERLINED).clickEvent(ClickEvent.openUrl(settings.storeUrl())));
+    public void storeLink(Player p){storeLink(p,false);}
+    public void storeLink(Player p,boolean sandbox){p.closeInventory();if(settings.storeUrl().isBlank()){reply(p,sandbox?"Set store-url in testing.yml and use /edonors reload.":"The store link is currently unavailable.");return;}
+        p.sendMessage(Component.text((sandbox?"[TEST] ":"")+"Visit the Enthusia Store",NamedTextColor.GREEN).decorate(TextDecoration.UNDERLINED).clickEvent(ClickEvent.openUrl(settings.storeUrl())));
     }
     public void showLogs(CommandSender sender){watch(sender,engine.logs(),lines -> {reply(sender,"Recent sandbox audit entries (newest first):");lines.stream().limit(15).forEach(line -> reply(sender,line));});}
     public void luckPermsReference(CommandSender sender){
