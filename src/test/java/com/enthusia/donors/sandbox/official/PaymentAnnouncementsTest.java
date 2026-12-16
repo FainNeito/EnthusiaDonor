@@ -110,6 +110,64 @@ class PaymentAnnouncementsTest {
         var lines=PaymentMessages.chat(p,new int[64],settings);assertEquals(11,lines.size());
         assertFalse(lines.toString().contains("TEST"));assertTrue(lines.toString().contains("/donors profile"));
     }
+    @Test void packageNamesAndConfiguredStoreAppearInBothMessages() {
+        var base=payment("named",now,"complete");
+        var p=new PaymentRecord(base.paymentIdHash(),base.playerUuid(),base.playerName(),base.amount(),base.currency(),base.status(),base.createdAt(),false,false,base.packageIds(),now,List.of("Avid", "Devotee_*"));
+        var settings=new NotificationSettings(true,true,true,"","https://example.com/store",false,false);
+        var content=com.google.gson.JsonParser.parseString(PaymentMessages.discord(p,settings)).getAsJsonObject().get("content").getAsString();
+        assertTrue(content.contains("Avid")); assertTrue(content.contains("Devotee\\_\\*"));
+        assertTrue(content.contains("https://example.com/store"));
+        assertTrue(PaymentMessages.chat(p,new int[64],settings).toString().contains("Avid"));
+        assertFalse(content.contains("renewed")); assertFalse(content.contains("gifted"));
+    }
+    @Test void missingStoreUrlUsesEnthusiaStoreAndExplicitUrlStillOverridesIt() {
+        var c=new org.bukkit.configuration.file.YamlConfiguration();
+        var network=com.enthusia.donors.network.NetworkSettings.load(c);
+        assertEquals("https://store.enthusia.info",NotificationSettings.load(c,network).storeUrl());
+        c.set("notifications.store-url","https://example.com/store");
+        assertEquals("https://example.com/store",NotificationSettings.load(c,network).storeUrl());
+    }
+    @Test void confirmedRenewalUsesRenewalLanguageAndRetainsStoreLink() {
+        var base=payment("renewal",now,"complete");
+        var p=new PaymentRecord(base.paymentIdHash(),base.playerUuid(),base.playerName(),base.amount(),base.currency(),base.status(),base.createdAt(),false,false,base.packageIds(),now,List.of("Devotee"));
+        var settings=new NotificationSettings(true,true,true,"","https://store.enthusia.info",false,false);
+        var content=com.google.gson.JsonParser.parseString(PaymentMessages.discord(p,settings,true)).getAsJsonObject().get("content").getAsString();
+        assertTrue(content.contains("renewed a subscription"));assertTrue(content.contains("Renewal: Devotee"));
+        assertTrue(content.contains("https://store.enthusia.info"));assertFalse(content.contains("gifted"));
+        assertTrue(PaymentMessages.chat(p,new int[64],settings,true).toString().contains("Subscription renewed"));
+    }
+    @Test void gameBroadcastShowsProductAndShortSingleRowDividers() {
+        var base=payment("layout",now,"complete");
+        var p=new PaymentRecord(base.paymentIdHash(),base.playerUuid(),base.playerName(),base.amount(),base.currency(),base.status(),base.createdAt(),false,false,base.packageIds(),now,List.of("Avid"));
+        var settings=new NotificationSettings(true,true,true,"","https://store.enthusia.info",false,false);
+        var lines=PaymentMessages.chat(p,new int[64],settings);
+        var plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        assertEquals("────────────",plain.serialize(lines.getFirst()));
+        assertEquals(plain.serialize(lines.getFirst()),plain.serialize(lines.getLast()));
+        assertTrue(lines.stream().map(plain::serialize).anyMatch(line->line.contains("Purchase: Avid")));
+        assertEquals("ENTHUSIA \u25c6 DONATIONS",plain.serialize(lines.get(1)));
+        assertTrue(plain.serialize(lines.get(3)).endsWith(p.playerName()));
+        assertTrue(plain.serialize(lines.get(4)).endsWith("Donation received"));
+        assertTrue(plain.serialize(lines.get(7)).endsWith("Thank you!"));
+        assertTrue(plain.serialize(lines.get(8)).endsWith("Visit store"));
+        assertFalse(lines.stream().map(plain::serialize).anyMatch(line -> line.contains(settings.storeUrl())));
+        var gson=net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson();
+        String playerLine=gson.serialize(lines.get(3)),storeLine=gson.serialize(lines.get(8));
+        assertTrue(playerLine.contains("run_command") && playerLine.contains("/donors profile "+p.playerUuid()));
+        assertTrue(storeLine.contains("open_url") && storeLine.contains(settings.storeUrl()));
+        var shown=new NotificationSettings(true,true,true,"",settings.storeUrl(),true,false);
+        assertFalse(plain.serialize(lines.get(6)).contains(p.currency()));
+        assertTrue(plain.serialize(PaymentMessages.chat(p,new int[64],shown).get(6)).endsWith(p.amount().stripTrailingZeros().toPlainString()+" "+p.currency()));
+        assertTrue(lines.stream().map(net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson()::serialize).anyMatch(line->line.contains("open_url")));
+    }
+    @Test void longProductNameIsAbbreviatedWithFullNameOnHover() {
+        var base=payment("long",now,"complete");String name="A very long donor package name for this test";
+        var p=new PaymentRecord(base.paymentIdHash(),base.playerUuid(),base.playerName(),base.amount(),base.currency(),base.status(),base.createdAt(),false,false,base.packageIds(),now,List.of(name));
+        var settings=new NotificationSettings(true,true,true,"","https://store.enthusia.info",false,false);
+        var product=PaymentMessages.chat(p,new int[64],settings).get(5);
+        String plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(product);
+        assertTrue(plain.contains("…"));assertTrue(net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(product).contains(name));
+    }
     void realJobs() throws Exception {
         arm();var p=payment("new",now.plusSeconds(1),"complete");
         var event=com.enthusia.donors.relay.RelayEvent.sign("store","payment-new","backend",now.plusSeconds(2),900,List.of("{}"),"a".repeat(32));

@@ -35,4 +35,14 @@ class MojangProfilesTest {
         String encoded = Base64.getEncoder().encodeToString(texture.getBytes(StandardCharsets.UTF_8));
         return "{\"id\":\"" + id + "\",\"properties\":[{\"name\":\"textures\",\"value\":\"" + encoded + "\"}]}";
     }
+    @org.junit.jupiter.api.Test
+    void currentNameRefusesMismatchedUuidAndInvalidProfileNames() {
+        var expected = java.util.UUID.fromString("9e147efc-91bd-4f3f-9ae1-bf40a6c9980f");
+        String valid = "{\"id\":\"9e147efc91bd4f3f9ae1bf40a6c9980f\",\"name\":\"NewName\"}";
+        org.junit.jupiter.api.Assertions.assertEquals("NewName", MojangProfiles.parseCurrentName(valid, expected).orElseThrow());
+        org.junit.jupiter.api.Assertions.assertTrue(MojangProfiles.parseCurrentName(valid,
+                java.util.UUID.fromString("64c660a0-af9e-4931-b51a-bd3b1db88a9e")).isEmpty());
+        org.junit.jupiter.api.Assertions.assertTrue(MojangProfiles.parseCurrentName(valid.replace("NewName", "Invalid display name"), expected).isEmpty());
+        org.junit.jupiter.api.Assertions.assertTrue(MojangProfiles.parseCurrentName("{}", expected).isEmpty());
+    }
 }

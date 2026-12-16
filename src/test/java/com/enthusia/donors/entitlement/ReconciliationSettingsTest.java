@@ -7,6 +7,18 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReconciliationSettingsTest {
+    @Test void bundledConfigParsesWithProtectionsEnabled() throws Exception {
+        var yaml = new YamlConfiguration();
+        try (var stream = getClass().getResourceAsStream("/config.yml")) {
+            assertNotNull(stream);
+            yaml.load(new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8));
+        }
+        assertEquals("audit", yaml.getString("entitlements.mode"));
+        for (String key : List.of("enabled", "reconcile-founder-variant", "allow-direct-removal-from-protected-groups")) {
+            assertEquals(Boolean.FALSE, yaml.get("entitlements." + key), key);
+        }
+    }
+
     YamlConfiguration config() {
         var y = new YamlConfiguration(); y.set("entitlements.enabled", true);
         y.set("entitlements.delivery-server-id", 2147009); y.set("entitlements.devotee-package-ids", List.of(7053397));

@@ -16,8 +16,8 @@ entitlements:
   devotee-package-ids: [] # All Devotee subscription package IDs; store's current ID is 7053397.
   check-interval-minutes: 15
   confirmation-minutes: 60 # At least two successful checks; minimum 15 minutes.
-    reconcile-founder-variant: false # Explicitly include direct devotee-founder memberships.
-    allow-direct-removal-from-protected-groups: false # Override built-in group holds only; explicitly protected groups remain held.
+  reconcile-founder-variant: false # Explicitly include direct devotee-founder memberships.
+  allow-direct-removal-from-protected-groups: false # Override built-in group holds only; explicitly protected groups remain held.
   timeout-seconds: 10
   max-users: 100
   max-history-per-user: 100
@@ -36,7 +36,13 @@ notifications:
   initialize-schema: false # Provision notify tables, or enable once with publisher schema privileges
   chat-enabled: true
   show-amounts: false
-  store-url: ''
+  store-url: 'https://store.enthusia.info' # Public store link in donation announcements
+  # Experimental: enable only after MariaDB and webhook end-to-end acceptance.
+  tebex-webhook:
+    enabled: false
+    port: 0 # Loopback-only, set an explicit port and configure a trusted HTTPS reverse proxy.
+    secret: '' # Private Tebex webhook signing secret; never commit a real secret.
+    wait-seconds: 120 # Enrichment window; late webhook events cannot change sent messages.
   discord:
     enabled: true
     channel-label: smp-chatter # Documentation only; the webhook determines the actual channel
@@ -124,3 +130,14 @@ privacy:
 testing:
   fake-data-enabled: false
   fake-player-count: 12
+
+# Generate source assets only. NEVER reloads/generates/uploads/sends the pack.
+# Enable on ONE backend. Announce a maintenance window before manual Nexo publication.
+head-emojis:
+  enabled: false
+  permission-server: test # Must match this backend's LuckPerms server context.
+  batch-size: 5
+  timeout-seconds: 3
+  # Exact independently verified Tebex payment UUID -> current Minecraft UUID.
+  # Mismatches without a mapping remain pending; names alone never grant permission.
+  verified-players: {}
