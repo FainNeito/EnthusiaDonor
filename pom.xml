@@ -2,7 +2,7 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
  xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
  <modelVersion>4.0.0</modelVersion>
- <groupId>com.enthusia</groupId><artifactId>EnthusiaDonors</artifactId><version>1.1.0-test.17</version><packaging>jar</packaging>
+ <groupId>com.enthusia</groupId><artifactId>EnthusiaDonors</artifactId><version>1.1.0-test.18</version><packaging>jar</packaging>
  <name>EnthusiaDonors Test</name><description>Official donor displays with isolated donation and broadcast testing.</description>
  <properties><maven.compiler.release>21</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>
  <repositories>
