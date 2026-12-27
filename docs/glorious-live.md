@@ -80,3 +80,26 @@ The scheduled loopback test passed across a simulated UTC month boundary with
 Paper, LuckPerms and MariaDB. It exercised gift attribution, the $30 threshold,
 preservation of Founder and late data after finalization. See verification.md
 for the evidence and limits. Deployment status is draft PR only.
+
+## Read-only acceptance before enabling awards
+
+1. On the publisher and another live server, compare LuckPerms storage type,
+   user and group storage destinations, table prefix, split storage settings
+   and messaging health. Compare locally without recording credentials.
+   Confirm the global glorious group exists and an existing direct permanent
+   member has the same UUID and membership on both. A matching group name
+   alone cannot establish shared storage.
+2. Check the official publisher's source, most recent successful refresh,
+   configured timezone, manual and package exclusions and currency. Compare
+   `%enthusiadonors_monthly_top_1_uuid%` and
+   `%enthusiadonors_monthly_top_1_amount_raw%` with the official store data
+   for the same time window. Treat a current month comparison as provisional.
+3. For an ordinary purchase and a known gift, compare the store's credited
+   Minecraft player UUID to the official ledger. Check package IDs, payment
+   date, status, exclusions and USD amount. For gifts use the leaderboard's
+   credited UUID even when the payer differs. Check the completeness of the
+   paged source separately. A display name or dashboard total cannot establish
+   the plugin feed's UUID or pagination. Leave awards off if evidence is missing.
+
+The two-instance MariaDB and SQL messaging rehearsal passed on 5404b96.
+These live checks remain separate from that result.

@@ -520,3 +520,27 @@ Verification: Maven verify passed (255 passed, one skipped). Synthetic fixtures 
   not simulate a network partition during an actual shared LuckPerms backend
   save. Validate the intended backend and store mapping before enablement.
   No production access, deployment or change to the disabled default.
+
+## PR 6 — shared SQL storage and identity preflight
+
+Tested 5404b96 with two isolated Paper 26.4.1 build 90 processes, LuckPerms
+5.5.95, MariaDB 11.4.5 and SQL messaging on loopback. The goal was to verify
+both fresh reads and updates to an already loaded user without touching live
+ranks. Each run used a new database and synthetic UUID.
+
+- Fresh read. The first server saved Founder and awarded Glorious through
+  the adapter. The second started afterwards, returned ALREADY_PRESENT and
+  confirmed the permanent global membership through storage search.
+- Loaded user. The reader loaded Founder before the award and verified the
+  absence of Glorious in storage. The writer then granted Glorious. The same
+  cached user gained the node before an explicit reload. Both instances
+  verified durable membership. Direct SQL counts after each run were one
+  Founder and one Glorious for the fixture UUID.
+- 25 focused leaderboard, placeholder, journal and permission tests and 14
+  payment parser, completeness and pagination tests passed with zero skips.
+  Job 20261227-012926-glorious-c0e85b14 contains shared-check.py and
+  warm-check.py in work, with shared/warm writer and reader logs,
+  preflight.log and store-parse.log in outputs.
+- This validates a shared MariaDB setup. It does not identify the production
+  backend, prove live gift attribution, or test a production payment. No
+  deployment or enablement. See glorious-live.md for the read-only checks.
