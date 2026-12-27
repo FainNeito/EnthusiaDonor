@@ -6,7 +6,8 @@ import com.enthusia.donors.model.DonorEntry;
 import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.sql.DriverManager;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -17,6 +18,7 @@ import java.util.logging.Logger;
 public final class SharedDonorSnapshots implements AutoCloseable {
     private final NetworkSettings settings;private final ConfigManager config;
     private final JdbcProjectionStore store;private final SharedSnapshotConsumer consumer;
+    private final Path approvalDirectory;
     private final Path cacheFile;private final Logger logger;
     private final String bootToken=UUID.randomUUID().toString();
     private final AtomicBoolean ownsLease=new AtomicBoolean();
@@ -27,18 +29,27 @@ public final class SharedDonorSnapshots implements AutoCloseable {
     private volatile boolean closed;
     private volatile boolean initialized;
     public SharedDonorSnapshots(NetworkSettings settings,ConfigManager config,DonorCache cache,Path dataFolder,Logger logger) {
+        this.approvalDirectory = dataFolder.resolve("glorious-approvals");
         this.settings=settings;this.config=config;this.logger=logger;
         this.consumer=new SharedSnapshotConsumer(settings.sourceId(),cache);
-        this.store=new JdbcProjectionStore(() -> {
-            Properties properties=new Properties();properties.setProperty("user",settings.username());properties.setProperty("password",settings.password());
-            properties.setProperty("connectTimeout","5000");properties.setProperty("socketTimeout","5000");
-            return DriverManager.getConnection(settings.jdbcUrl(),properties);
-        },settings.sourceId(),JdbcProjectionStore.Dialect.MARIADB);
+        this.store=new JdbcProjectionStore(this::openDatabase,settings.sourceId(),JdbcProjectionStore.Dialect.MARIADB);
         try {
             String key=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((settings.sourceId()+"\n"+settings.jdbcUrl()).getBytes(StandardCharsets.UTF_8)));
             cacheFile=dataFolder.resolve("testing").resolve("network").resolve(key).resolve("snapshot.json");
         } catch(Exception error) {throw new IllegalStateException("Cannot isolate shared snapshot cache",error);}
     }
+    private Connection openDatabase() throws SQLException {
+        // Paper loads plugin libraries after DriverManager may already have scanned for JDBC providers.
+        Properties properties = new Properties();
+        properties.setProperty("user", settings.username());
+        properties.setProperty("password", settings.password());
+        properties.setProperty("connectTimeout", "5000");
+        properties.setProperty("socketTimeout", "5000");
+        Connection connection = new org.mariadb.jdbc.Driver().connect(settings.jdbcUrl(), properties);
+        if (connection == null) throw new SQLException("Unsupported shared database URL");
+        return connection;
+    }
+
     public CompletableFuture<Void> start() {
         return CompletableFuture.runAsync(() -> {
             try {
@@ -64,6 +75,19 @@ public final class SharedDonorSnapshots implements AutoCloseable {
     }
     public boolean ownsLease() {return ownsLease.get();}
     public long leaseEpoch() {return leaseEpoch;}
+    /** Create an award service bound to the current publisher boot and lease epoch. */
+    public com.enthusia.donors.infrastructure.glorious.GloriousAwardService startGlorious(
+            long expectedEpoch,ZoneId timezone,java.util.function.BiFunction<UUID,java.util.function.BooleanSupplier,com.enthusia.donors.glorious.AwardCoordinator.GrantResult> grant,
+            java.util.function.Predicate<UUID> storedMembership) throws Exception {
+        if(closed || settings.mode()!=NetworkSettings.Mode.PUBLISHER || !ownsLease.get()
+                || expectedEpoch<1 || leaseEpoch!=expectedEpoch)
+            throw new IllegalStateException("Active publisher lease required for Glorious awards");
+        var approvals = com.enthusia.donors.glorious.AccountApprovals.load(approvalDirectory);
+        var journal = new com.enthusia.donors.glorious.JdbcAwardJournal(this::openDatabase,
+                com.enthusia.donors.glorious.JdbcAwardJournal.Dialect.MARIADB, settings.sourceId(), approvals);
+        return com.enthusia.donors.infrastructure.glorious.GloriousAwardService.start(journal,bootToken,expectedEpoch,timezone,
+                grant, storedMembership);
+    }
     public long revision() {return consumer.revision();}
     public SnapshotRead.Status readState() {return consumer.lastRead();}
     public CompletableFuture<Boolean> poll() {return CompletableFuture.supplyAsync(this::pollNow,worker);}

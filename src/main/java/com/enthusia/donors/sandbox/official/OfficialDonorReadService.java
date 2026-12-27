@@ -15,6 +15,8 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.time.Instant;
 import java.time.YearMonth;
+import java.time.Clock;
+import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
@@ -24,6 +26,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Official Tebex read path for public displays; test purchases never enter this repository. */
 public final class OfficialDonorReadService implements AutoCloseable {
@@ -42,8 +45,21 @@ public final class OfficialDonorReadService implements AutoCloseable {
     private final AtomicBoolean inFlight = new AtomicBoolean();
     private BukkitTask schedule;
     private volatile boolean closed;
+    private volatile java.util.function.BiFunction<java.util.UUID,java.util.function.BooleanSupplier,com.enthusia.donors.glorious.AwardCoordinator.GrantResult> gloriousGrant;
+    private volatile com.enthusia.donors.infrastructure.glorious.GloriousPublisherCycle gloriousCycle;
+    private volatile com.enthusia.donors.infrastructure.glorious.GloriousAwardService gloriousService;
+    private java.util.function.Predicate<java.util.UUID> storedGloriousMembership;
+    private volatile long gloriousEpoch;
+    private final AtomicReference<Set<String>> gloriousExclusions=new AtomicReference<>(Set.of());
     private com.enthusia.donors.sandbox.official.notifications.PaymentAnnouncements announcements;
     public void announcements(com.enthusia.donors.sandbox.official.notifications.PaymentAnnouncements value) {announcements=value;}
+    public void enableGlorious(java.util.function.BiFunction<java.util.UUID,java.util.function.BooleanSupplier,com.enthusia.donors.glorious.AwardCoordinator.GrantResult> grant,
+                               java.util.function.Predicate<java.util.UUID> storedMembership) {
+        if(shared==null || config.network().mode()!=NetworkSettings.Mode.PUBLISHER)
+            throw new IllegalStateException("Glorious requires a shared publisher");
+        storedGloriousMembership = java.util.Objects.requireNonNull(storedMembership);
+        gloriousGrant=java.util.Objects.requireNonNull(grant);
+    }
 
     public OfficialDonorReadService(JavaPlugin plugin, ConfigManager config) {
         this.plugin = plugin;
@@ -56,6 +72,8 @@ public final class OfficialDonorReadService implements AutoCloseable {
     }
 
     public DonorCache cache() { return cache; }
+    public boolean gloriousAvailable() {return !closed && gloriousGrant!=null && gloriousService!=null && shared!=null
+            && shared.ownsLease() && shared.leaseEpoch()==gloriousEpoch;}
     public String networkStatus() {return shared==null?"standalone":config.network().mode()+" | source "+config.network().sourceId()
             +" | revision "+shared.revision()+" | read "+shared.readState()+" | publisher lease "+shared.ownsLease();}
 
@@ -100,8 +118,13 @@ public final class OfficialDonorReadService implements AutoCloseable {
         }
         if (!inFlight.compareAndSet(false, true)) return CompletableFuture.completedFuture(false);
         cache.markAttempt();
-        return tebex.fetchPayments(current)
-                .thenCombine(tebex.resolveExcludedPaymentIdHashes(current), RefreshData::new)
+        java.util.function.Supplier<CompletableFuture<RefreshData>> fetch=()->tebex.fetchPayments(current)
+                .thenCombine(tebex.resolveExcludedPaymentIdHashes(current),RefreshData::new);
+        var fetched=gloriousGrant!=null && shared!=null
+                ? com.enthusia.donors.infrastructure.glorious.GloriousActivationSequencer.beforeFetch(io,
+                    ()->initializeGlorious(current,publicationEpoch),fetch)
+                : fetch.get();
+        return fetched
                 .thenApplyAsync(data -> {
                     try {
                         int count = repository.upsertPayments(data.payments());
@@ -109,6 +132,7 @@ public final class OfficialDonorReadService implements AutoCloseable {
                         List<DonorEntry> donors = repository.rebuildTotals(current, data.excludedHashes(), reconciledAt);
                         if(shared==null)cache.replace(donors, Instant.now(), RefreshState.OK);
                         else shared.publish(donors,current,publicationEpoch,reconciledAt);
+                        if(gloriousGrant!=null && shared!=null)kickGlorious(current,data.excludedHashes(),publicationEpoch);
                         if(announcements!=null && (shared==null || shared.ownsLease() && shared.leaseEpoch()==publicationEpoch))announcements.accept(data.payments(),data.excludedHashes(),current);
                         plugin.getLogger().info("Official Tebex donor refresh complete: " + count + " payments, " + donors.size() + " donors.");
                         return true;
@@ -127,6 +151,62 @@ public final class OfficialDonorReadService implements AutoCloseable {
 
     private static boolean hasKey(DonorsConfig config) {
         return config.tebexApiKey() != null && !config.tebexApiKey().isBlank();
+    }
+
+    /** Runs on the official IO worker; database and strict Tebex operations never block the server thread. */
+    private void kickGlorious(DonorsConfig current,Set<String> exclusions,long epoch) {
+        if(closed || gloriousGrant==null || !shared.ownsLease() || shared.leaseEpoch()!=epoch)return;
+        gloriousExclusions.set(Set.copyOf(exclusions));
+        initializeGlorious(current,epoch);
+        if(gloriousCycle==null || gloriousEpoch!=epoch)return;
+        gloriousCycle.tick().whenComplete((result,error)->{
+            if(error!=null)plugin.getLogger().warning("Glorious review held: official scan or award processing failed.");
+            else if(result==com.enthusia.donors.infrastructure.glorious.GloriousPublisherCycle.Result.HELD)
+                plugin.getLogger().warning("Glorious award held for review or incomplete data.");
+        });
+    }
+    /** Called on the IO worker before Tebex access so the database establishes the activation time. */
+    private void initializeGlorious(DonorsConfig current,long epoch) {
+        if(closed || gloriousGrant==null || shared==null || !shared.ownsLease() || shared.leaseEpoch()!=epoch)return;
+        try {
+            if(gloriousCycle==null || gloriousEpoch!=epoch) {
+                if(gloriousCycle!=null)gloriousCycle.close();
+                var service=shared.startGlorious(epoch,current.timezone(),(player,validLease) -> {
+                    if(closed || !shared.ownsLease() || shared.leaseEpoch()!=epoch)
+                        return com.enthusia.donors.glorious.AwardCoordinator.GrantResult.HELD;
+                    return gloriousGrant.apply(player,validLease);
+                }, storedGloriousMembership);
+                gloriousService=service;
+                gloriousEpoch=epoch;
+                gloriousCycle=new com.enthusia.donors.infrastructure.glorious.GloriousPublisherCycle(
+                        service.boundary(),()->!closed && shared.ownsLease() && shared.leaseEpoch()==epoch,
+                        ()->tebex.fetchVerifiedAwardPayments(current),
+                        (month,now,scan)->service.evaluate(month,now,scan,current,gloriousExclusions.get(),
+                                new BigDecimal(config.glorious().minimumAmount())),io,Clock.systemUTC());
+            }
+        } catch(Exception failure) {
+            plugin.getLogger().warning("Glorious initialization held: verify glorious-approvals/reviewer.pub, shared schema, lease and LuckPerms.");
+        }
+    }
+
+    public CompletableFuture<Void> gloriousConfirm(YearMonth month,java.util.UUID winner,java.util.UUID reviewer,String evidence) {
+        var service=gloriousService;long epoch=gloriousEpoch;
+        if(service==null || closed || shared==null || !shared.ownsLease() || shared.leaseEpoch()!=epoch)
+            return CompletableFuture.failedFuture(new IllegalStateException("Glorious publisher is not ready"));
+        return CompletableFuture.runAsync(()->{
+            try {if(closed || !shared.ownsLease() || shared.leaseEpoch()!=epoch)throw new IllegalStateException("Publisher lease lost");
+                service.confirmUncertain(month,winner,reviewer,evidence);}
+            catch(Exception failure){throw new java.util.concurrent.CompletionException(failure);}
+        },io);
+    }
+    public CompletableFuture<java.util.Optional<com.enthusia.donors.glorious.AwardDecision>> gloriousStatus(YearMonth month) {
+        var service=gloriousService;long epoch=gloriousEpoch;
+        if(service==null || closed || shared==null || !shared.ownsLease() || shared.leaseEpoch()!=epoch)
+            return CompletableFuture.failedFuture(new IllegalStateException("Glorious publisher is not ready"));
+        return CompletableFuture.supplyAsync(()->{
+            try {if(closed || !shared.ownsLease() || shared.leaseEpoch()!=epoch)throw new IllegalStateException("Publisher lease lost");return service.status(month);}
+            catch(Exception failure){throw new java.util.concurrent.CompletionException(failure);}
+        },io);
     }
 
     static List<DonorEntry> forCurrentMonth(List<DonorEntry> saved, Instant updatedAt, DonorsConfig config) {
@@ -153,6 +233,7 @@ public final class OfficialDonorReadService implements AutoCloseable {
 
     @Override public void close() {
         closed = true;
+        if(gloriousCycle!=null)gloriousCycle.close();
         names.close();
         if (schedule != null) schedule.cancel();
         if(shared!=null)shared.close();
