@@ -25,12 +25,21 @@ public final class MariaDbLeaseLossProbe {
         url=url.replace("/mysql?","/lease_fault_fixture?");
         var store=UUID.randomUUID();
         var account=UUID.randomUUID();
+        var signer=UUID.randomUUID();
+        var folder=java.nio.file.Files.createTempDirectory("glorious-approval");
+        var keys=java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var sig=java.security.Signature.getInstance("Ed25519");
+        sig.initSign(keys.getPrivate());
+        sig.update(("glorious-account-v1\nfixture\n"+store+"\n"+account+"\n"+signer+"\n"+"a".repeat(64)+"\n")
+                .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        java.nio.file.Files.writeString(folder.resolve("reviewer.pub"), signer+" "+Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
+        java.nio.file.Files.writeString(folder.resolve(store+".sig"), Base64.getEncoder().encodeToString(sig.sign()));
         try(Connection c=open();Statement s=c.createStatement()) {
             s.execute("CREATE TABLE enthusiadonors_glorious_accounts(source_id VARCHAR(64),store_uuid CHAR(36),minecraft_uuid CHAR(36),reviewer_uuid CHAR(36),evidence_digest CHAR(64),PRIMARY KEY(source_id,store_uuid),UNIQUE(source_id,minecraft_uuid)) ENGINE=InnoDB");
-            s.execute("INSERT INTO enthusiadonors_glorious_accounts VALUES('fixture','"+store+"','"+account+"','"+UUID.randomUUID()+"','"+"a".repeat(64)+"')");
+            s.execute("INSERT INTO enthusiadonors_glorious_accounts VALUES('fixture','"+store+"','"+account+"','"+signer+"','"+"a".repeat(64)+"')");
         }
         AtomicLong connId=new AtomicLong();
-        JdbcAwardJournal journal=new JdbcAwardJournal(()->{Connection c=open();try(Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT CONNECTION_ID()")){r.next();connId.set(r.getLong(1));}return c;},JdbcAwardJournal.Dialect.MARIADB,"fixture");
+        JdbcAwardJournal journal=new JdbcAwardJournal(()->{Connection c=open();try(Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT CONNECTION_ID()")){r.next();connId.set(r.getLong(1));}return c;},JdbcAwardJournal.Dialect.MARIADB,"fixture",AccountApprovals.load(folder));
         try {
             journal.activate("owner",1,ZoneOffset.UTC);
             throw new AssertionError("incomplete schema activated");

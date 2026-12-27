@@ -185,7 +185,7 @@ public final class OfficialDonorReadService implements AutoCloseable {
                                 new BigDecimal(config.glorious().minimumAmount())),io,Clock.systemUTC());
             }
         } catch(Exception failure) {
-            plugin.getLogger().warning("Glorious initialization held: verify shared schema, lease and LuckPerms.");
+            plugin.getLogger().warning("Glorious initialization held: verify glorious-approvals/reviewer.pub, shared schema, lease and LuckPerms.");
         }
     }
 

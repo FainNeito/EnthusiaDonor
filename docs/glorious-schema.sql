@@ -4,7 +4,7 @@ CREATE TABLE enthusiadonors_glorious_control (
     activated_at BIGINT NOT NULL,
     timezone VARCHAR(80) NOT NULL
 ) ENGINE=InnoDB;
--- Provision through a separate reviewer role. The publisher needs SELECT only here.
+-- The publisher needs SELECT only here. Each row requires a separate reviewer signature outside SQL.
 CREATE TABLE enthusiadonors_glorious_accounts (
     source_id VARCHAR(64) NOT NULL,
     store_uuid CHAR(36) NOT NULL,

@@ -15,7 +15,15 @@ class JdbcAwardJournalTest {
     @TempDir Path folder;
     private static final ZoneId UTC=ZoneId.of("UTC");
     private Connection open() throws SQLException { return DriverManager.getConnection("jdbc:sqlite:"+folder.resolve("awards.db")); }
-    private void setup() throws SQLException {
+    private final UUID signer = UUID.randomUUID();
+    private java.security.KeyPair keys;
+    private AccountApprovals approvals;
+
+    private void setup() throws Exception {
+        keys = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        java.nio.file.Files.writeString(folder.resolve("reviewer.pub"), signer + " "
+                + java.util.Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
+        approvals = AccountApprovals.load(folder);
         try(Connection c=open();Statement s=c.createStatement()) {
             s.executeUpdate("CREATE TABLE enthusiadonors_test_projection(source_id TEXT PRIMARY KEY,revision INTEGER NOT NULL,owner_token TEXT,lease_until INTEGER,lease_epoch INTEGER)");
             s.executeUpdate("CREATE TABLE enthusiadonors_glorious_accounts(source_id TEXT,store_uuid TEXT,minecraft_uuid TEXT,reviewer_uuid TEXT,evidence_digest TEXT,PRIMARY KEY(source_id,store_uuid),UNIQUE(source_id,minecraft_uuid))");
@@ -28,40 +36,45 @@ class JdbcAwardJournalTest {
             p.setLong(1,System.currentTimeMillis()+120_000);p.executeUpdate();
         }
     }
-    private void link(UUID store, UUID player) throws SQLException {
+    private void link(UUID store, UUID player) throws Exception {
         try (var c = open(); var p = c.prepareStatement("INSERT INTO enthusiadonors_glorious_accounts VALUES ('test',?,?,?,?)")) {
             p.setString(1, store.toString());
             p.setString(2, player.toString());
-            p.setString(3, UUID.randomUUID().toString());
+            p.setString(3, signer.toString());
             p.setString(4, "a".repeat(64));
             p.executeUpdate();
         }
+        var sig = java.security.Signature.getInstance("Ed25519");
+        sig.initSign(keys.getPrivate());
+        sig.update(("glorious-account-v1\ntest\n" + store + "\n" + player + "\n" + signer
+                + "\n" + "a".repeat(64) + "\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        java.nio.file.Files.writeString(folder.resolve(store + ".sig"), java.util.Base64.getEncoder().encodeToString(sig.sign()));
     }
     private void seedActivation(Instant activation) throws SQLException {
         try(Connection c=open();PreparedStatement p=c.prepareStatement("INSERT INTO enthusiadonors_glorious_control VALUES ('test',?,'UTC')")) {p.setLong(1,activation.toEpochMilli());p.executeUpdate();}
     }
     @Test void activationIsPersistentAndOldMonthsCannotBeBackfilled() throws Exception {
-        setup();var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test");
+        setup();var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test", approvals);
         var first=journal.activate("owner",7,UTC);assertEquals(first,journal.activate("owner",7,UTC));
         assertThrows(SQLException.class,()->journal.activate("owner",7,ZoneId.of("America/Chicago")));
         assertThrows(SQLException.class,()->journal.decide("owner",7,UTC,AwardDecision.noWinner(YearMonth.now(UTC).minusMonths(1))));
         assertThrows(SQLException.class,()->journal.activate("other",7,UTC));
     }
     @Test void activationSurvivesFailedTebexFetchAndSubsequentRestart() throws Exception {
-        setup();var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test");
+        setup();var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test", approvals);
         var first=new java.util.concurrent.atomic.AtomicReference<ActivationBoundary>();
         var refresh=GloriousActivationSequencer.beforeFetch(Runnable::run,()->{
             try {first.set(journal.activate("owner",7,UTC));}catch(SQLException error){throw new IllegalStateException(error);}
         },()->java.util.concurrent.CompletableFuture.<String>failedFuture(new IllegalStateException("Tebex unavailable")));
         assertThrows(java.util.concurrent.CompletionException.class,refresh::join);assertNotNull(first.get());
-        var restarted=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test");
+        var restarted=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test", approvals);
         assertEquals(first.get(),restarted.activate("owner",7,UTC));
         assertThrows(SQLException.class,()->restarted.decide("owner",7,UTC,AwardDecision.noWinner(YearMonth.from(first.get().activatedAt().atZone(UTC)).minusMonths(1))));
     }
     @Test void finalizationAndClaimAreUniqueAndFenced() throws Exception {
         setup();YearMonth previous=YearMonth.now(ZoneOffset.UTC).minusMonths(1);
         seedActivation(previous.atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant());
-        var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test");
+        var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test", approvals);
         UUID winner=UUID.fromString("00000000-0000-0000-0000-000000000001");
         var award=AwardDecision.winner(previous,winner);
         assertEquals(award,journal.decide("owner",7,UTC,award));
@@ -76,7 +89,7 @@ class JdbcAwardJournalTest {
     @Test void reviewsAreAuditedIdempotentAndCannotOverwriteOrCrossMonths() throws Exception {
         setup(); var month=YearMonth.now(UTC).minusMonths(1);
         seedActivation(month.atDay(1).atStartOfDay(UTC).toInstant());
-        var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test");
+        var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test", approvals);
         var payer=UUID.randomUUID();var reviewer=UUID.randomUUID();String payment="a".repeat(64), evidence="b".repeat(64);
         assertThrows(SQLException.class,()->journal.recordPayerReview("other",7,month,payment,payer,reviewer,evidence));
         assertThrows(IllegalArgumentException.class,()->journal.recordPayerReview("owner",7,month,"bad",payer,reviewer,evidence));
@@ -95,7 +108,7 @@ class JdbcAwardJournalTest {
     @Test void serviceGrantsLeaderboardAccountOnceWithoutBuyerReview() throws Exception {
         setup();var month=YearMonth.now(UTC).minusMonths(1);
         var date=month.atDay(2).atStartOfDay(UTC).toInstant();seedActivation(month.atDay(1).atStartOfDay(UTC).toInstant());
-        var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test");
+        var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test", approvals);
         var payer=UUID.randomUUID();var recipient=UUID.randomUUID();var reviewer=UUID.randomUUID();String payment="a".repeat(64);
         link(recipient, recipient);
         int[] grants={0};var service=GloriousAwardService.start(journal,"owner",7,UTC,(player, valid)->{assertEquals(recipient,player);grants[0]++;return AwardCoordinator.GrantResult.SAVED;});
@@ -120,7 +133,7 @@ class JdbcAwardJournalTest {
     }
     @Test void uncertainRecoveryRequiresExactWinnerAndRecordsReviewerWithoutGranting() throws Exception {
         setup();var month=YearMonth.now(UTC).minusMonths(1);seedActivation(month.atDay(1).atStartOfDay(UTC).toInstant());
-        var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test");UUID winner=UUID.randomUUID(),reviewer=UUID.randomUUID();
+        var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test", approvals);UUID winner=UUID.randomUUID(),reviewer=UUID.randomUUID();
         journal.decide("owner",7,UTC,AwardDecision.winner(month,winner));
         assertThrows(SQLException.class,()->journal.confirmUncertain("owner",7,month,winner,reviewer,"b".repeat(64)));
         assertTrue(journal.transition("owner",7,month,AwardDecision.State.READY,AwardDecision.State.GRANTING));
@@ -136,7 +149,7 @@ class JdbcAwardJournalTest {
     }
     @Test void interruptedGrantCanBeConfirmedWithEvidenceWithoutGranting() throws Exception {
         setup();var month=YearMonth.now(UTC).minusMonths(1);seedActivation(month.atDay(1).atStartOfDay(UTC).toInstant());
-        var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test");var winner=UUID.randomUUID();
+        var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test", approvals);var winner=UUID.randomUUID();
         journal.decide("owner",7,UTC,AwardDecision.winner(month,winner));
         assertTrue(journal.transition("owner",7,month,AwardDecision.State.READY,AwardDecision.State.GRANTING));
         assertThrows(SQLException.class,()->journal.confirmUncertain("owner",7,month,UUID.randomUUID(),UUID.randomUUID(),"a".repeat(64)));
@@ -144,7 +157,7 @@ class JdbcAwardJournalTest {
         assertEquals(AwardDecision.State.AWARDED,journal.findDecision("owner",7,month).orElseThrow().state());
     }
     @Test void guardedGrantChecksDatabaseLeaseBeforeCallingAdapter() throws Exception {
-        setup();var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test");var calls=new java.util.concurrent.atomic.AtomicInteger();
+        setup();var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test", approvals);var calls=new java.util.concurrent.atomic.AtomicInteger();
         assertThrows(SQLException.class,()->journal.guardedGrant("owner",8,UUID.randomUUID(),UUID.randomUUID(),(player,valid)->{calls.incrementAndGet();return AwardCoordinator.GrantResult.SAVED;}));
         assertEquals(0,calls.get());
         UUID store = UUID.randomUUID(), target = UUID.randomUUID();
@@ -159,7 +172,7 @@ class JdbcAwardJournalTest {
         var first = YearMonth.now(UTC).minusMonths(2);
         var next = first.plusMonths(1);
         seedActivation(first.atDay(1).atStartOfDay(UTC).toInstant());
-        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test");
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test", approvals);
         UUID original = UUID.randomUUID(), late = UUID.randomUUID(), winner = UUID.randomUUID();
         link(winner, winner);
         journal.decide("owner", 7, UTC, AwardDecision.winner(first, original));
@@ -196,7 +209,7 @@ class JdbcAwardJournalTest {
         setup();
         var month = YearMonth.now(UTC).minusMonths(1);
         seedActivation(month.atDay(1).atStartOfDay(UTC).toInstant());
-        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test");
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test", approvals);
         var winner = UUID.randomUUID();
         journal.decide("owner", 7, UTC, AwardDecision.winner(month, winner));
         assertTrue(journal.transition("owner", 7, month, AwardDecision.State.READY, AwardDecision.State.GRANTING));
@@ -220,7 +233,7 @@ class JdbcAwardJournalTest {
         setup();
         var month = YearMonth.now(UTC).minusMonths(1);
         seedActivation(month.atDay(1).atStartOfDay(UTC).toInstant());
-        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test");
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test", approvals);
         UUID store = UUID.randomUUID(), runner = UUID.randomUUID(), player = UUID.randomUUID();
         var grants = new java.util.ArrayList<UUID>();
         var service = GloriousAwardService.start(journal, "owner", 7, UTC, (id, valid) -> {
@@ -251,7 +264,7 @@ class JdbcAwardJournalTest {
 
     @Test void revokedLinkCannotReachExternalSave() throws Exception {
         setup();
-        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test");
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test", approvals);
         UUID store = UUID.randomUUID(), target = UUID.randomUUID();
         link(store, target);
         assertEquals(target, journal.verifiedAccount("owner", 7, store).orElseThrow());
@@ -266,7 +279,7 @@ class JdbcAwardJournalTest {
         setup();
         var month = YearMonth.now(UTC).minusMonths(1);
         seedActivation(month.atDay(1).atStartOfDay(UTC).toInstant());
-        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test");
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test", approvals);
         UUID store = UUID.randomUUID(), original = UUID.randomUUID(), replacement = UUID.randomUUID();
         var claim = new AwardDecision(month, original, AwardDecision.State.READY, store);
         journal.decide("owner", 7, UTC, claim);
@@ -291,7 +304,7 @@ class JdbcAwardJournalTest {
 
     @Test void malformedOrSelfApprovedLinksCannotAuthorizeAnAward() throws Exception {
         setup();
-        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test");
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test", approvals);
         UUID store = UUID.randomUUID(), player = UUID.randomUUID();
         link(store, player);
         try (var c = open(); var statement = c.createStatement()) {
@@ -330,12 +343,46 @@ class JdbcAwardJournalTest {
     }
 
     private void assertActivationRejected() throws SQLException {
-        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test");
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test", approvals);
         assertThrows(SQLException.class, () -> journal.activate("owner", 7, UTC));
         try (var c = open(); var s = c.createStatement();
              var rows = s.executeQuery("SELECT COUNT(*) FROM enthusiadonors_glorious_control")) {
             assertTrue(rows.next());
             assertEquals(0, rows.getInt(1));
         }
+    }
+
+    @Test void databaseRowAloneCannotApproveAnAccount() throws Exception {
+        setup();
+        UUID store = UUID.randomUUID(), target = UUID.randomUUID();
+        link(store, target);
+        java.nio.file.Files.delete(folder.resolve(store + ".sig"));
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test", approvals);
+        assertTrue(journal.verifiedAccount("owner", 7, store).isEmpty());
+        assertEquals(AwardCoordinator.GrantResult.HELD, journal.guardedGrant("owner", 7, store, target,
+                (id, valid) -> fail("unsigned grant")));
+    }
+
+    @Test void validLookingRowEditsAndSwappedSignaturesFailClosed() throws Exception {
+        setup();
+        var store = UUID.randomUUID();
+        var minecraft = UUID.randomUUID();
+        link(store, minecraft);
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test", approvals);
+        assertEquals(minecraft, journal.verifiedAccount("owner", 7, store).orElseThrow());
+        assertFalse(approvals.accepts("another", store, minecraft, signer, "a".repeat(64)));
+        assertFalse(approvals.accepts("test", store, minecraft, UUID.randomUUID(), "a".repeat(64)));
+        assertFalse(approvals.accepts("test", store, UUID.randomUUID(), signer, "a".repeat(64)));
+        assertFalse(approvals.accepts("test", store, minecraft, signer, "b".repeat(64)));
+        var other = UUID.randomUUID();
+        link(other, UUID.randomUUID());
+        var file = folder.resolve(store + ".sig");
+        java.nio.file.Files.writeString(file, java.nio.file.Files.readString(folder.resolve(other + ".sig")));
+        assertEquals(AwardCoordinator.GrantResult.HELD, journal.guardedGrant("owner", 7, store, minecraft,
+                (id, valid) -> fail("swapped approval")));
+        java.nio.file.Files.writeString(file, "invalid!");
+        assertTrue(journal.verifiedAccount("owner", 7, store).isEmpty());
+        java.nio.file.Files.delete(folder.resolve("reviewer.pub"));
+        assertThrows(java.io.IOException.class, () -> AccountApprovals.load(folder));
     }
 }

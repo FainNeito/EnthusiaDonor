@@ -604,3 +604,26 @@ ranks. Each run used a new database and synthetic UUID.
   before activation. No real payment calls. Evidence under the glorious job
   outputs includes activation-suite.log, activation-relay.log,
   activation-paper.log and glorious-three-readback.txt.
+
+## PR 6 — offline approval signatures
+
+- Requirement. Allow independent approval without relying on provider-created
+  database roles. Verify the exact reviewed link outside the database before
+  making a grant. Keep live awards disabled by default.
+- Red. A syntactically valid SQL row alone passed the old journal check on
+  1235264 (signature-red.log). Green. 19 journal tests passed, including
+  missing, malformed and swapped signatures and changed source, reviewer,
+  target and evidence. Full offline clean verify passed 400 tests without
+  failures or skips. The relay build and MariaDB takeover probe also passed.
+- Rehearsal. Compiled the offline signing tool for Java 21. A disposable
+  PKCS12 key signed synthetic data through its signing method. With a broad
+  database account and separate public files, isolated Paper 26.4.1 and
+  LuckPerms 5.5.95 verified the mapped account at $30 including gift credit,
+  preserved Founder and recovered the interrupted award without replay.
+  No historical grant. See signature-suite.log, signature-relay.log and
+  signed-paper.log in the glorious test job. The interactive reviewer prompt
+  was not part of the synthetic test.
+- Limits. Files must be trusted separately from the database. Signatures
+  establish reviewer approval only. They neither prove account control by
+  themselves nor protect the entire journal from a privileged database writer.
+  No real key, link, support request, permissions change, deployment or restart.

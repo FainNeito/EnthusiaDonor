@@ -18,6 +18,7 @@ import java.util.logging.Logger;
 public final class SharedDonorSnapshots implements AutoCloseable {
     private final NetworkSettings settings;private final ConfigManager config;
     private final JdbcProjectionStore store;private final SharedSnapshotConsumer consumer;
+    private final Path approvalDirectory;
     private final Path cacheFile;private final Logger logger;
     private final String bootToken=UUID.randomUUID().toString();
     private final AtomicBoolean ownsLease=new AtomicBoolean();
@@ -28,6 +29,7 @@ public final class SharedDonorSnapshots implements AutoCloseable {
     private volatile boolean closed;
     private volatile boolean initialized;
     public SharedDonorSnapshots(NetworkSettings settings,ConfigManager config,DonorCache cache,Path dataFolder,Logger logger) {
+        this.approvalDirectory = dataFolder.resolve("glorious-approvals");
         this.settings=settings;this.config=config;this.logger=logger;
         this.consumer=new SharedSnapshotConsumer(settings.sourceId(),cache);
         this.store=new JdbcProjectionStore(this::openDatabase,settings.sourceId(),JdbcProjectionStore.Dialect.MARIADB);
@@ -80,7 +82,9 @@ public final class SharedDonorSnapshots implements AutoCloseable {
         if(closed || settings.mode()!=NetworkSettings.Mode.PUBLISHER || !ownsLease.get()
                 || expectedEpoch<1 || leaseEpoch!=expectedEpoch)
             throw new IllegalStateException("Active publisher lease required for Glorious awards");
-        var journal=new com.enthusia.donors.glorious.JdbcAwardJournal(this::openDatabase,com.enthusia.donors.glorious.JdbcAwardJournal.Dialect.MARIADB,settings.sourceId());
+        var approvals = com.enthusia.donors.glorious.AccountApprovals.load(approvalDirectory);
+        var journal = new com.enthusia.donors.glorious.JdbcAwardJournal(this::openDatabase,
+                com.enthusia.donors.glorious.JdbcAwardJournal.Dialect.MARIADB, settings.sourceId(), approvals);
         return com.enthusia.donors.infrastructure.glorious.GloriousAwardService.start(journal,bootToken,expectedEpoch,timezone,
                 grant, storedMembership);
     }

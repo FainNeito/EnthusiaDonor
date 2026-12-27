@@ -11,8 +11,14 @@ public final class JdbcAwardJournal {
     private final Connections connections;
     private final Dialect dialect;
     private final String source;
+    private final AccountApprovals approvals;
 
     public JdbcAwardJournal(Connections connections, Dialect dialect, String source) {
+        this(connections, dialect, source, null);
+    }
+
+    public JdbcAwardJournal(Connections connections, Dialect dialect, String source, AccountApprovals approvals) {
+        this.approvals = approvals;
         this.connections=Objects.requireNonNull(connections); this.dialect=Objects.requireNonNull(dialect);
         if (source==null || !source.matches("[a-z0-9_.-]{1,64}")) throw new IllegalArgumentException("Invalid source");
         this.source=source;
@@ -130,7 +136,9 @@ public final class JdbcAwardJournal {
                 if (reviewer == null || reviewer.equals(target) || reviewer.equals(store)
                         || evidence == null || !evidence.matches("[0-9a-f]{64}") || rows.next())
                     return Optional.empty();
-                return Optional.ofNullable(target);
+                if (target == null || approvals == null || !approvals.accepts(source, store, target, reviewer, evidence))
+                    return Optional.empty();
+                return Optional.of(target);
             } catch (IllegalArgumentException invalid) {
                 return Optional.empty();
             }

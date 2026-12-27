@@ -28,9 +28,9 @@ effect. The status and uncertain-save confirmation commands cannot change the wi
 ## Verified account links
 
 Rank payments by the credited store UUID before resolving any Minecraft account.
-Even identical UUIDs require a reviewed link. Only a separate trusted reviewer
-can provision links in `enthusiadonors_glorious_accounts`. The publisher reads
-this table and cannot establish account ownership on its own.
+Even identical UUIDs require a reviewed link. A trusted reviewer independently verifies ownership and signs each link.
+The publisher needs a matching signature outside SQL even when the database
+user has permission to modify the table.
 
 1. Obtain an authenticated link between the exact credited store account and
    the server's authenticated Minecraft UUID. For example, verify the same
@@ -38,7 +38,7 @@ this table and cannot establish account ownership on its own.
    network session. A display name, skin, gift delivery command or name lookup
    alone is insufficient. Use the UUID the network sees for linked Bedrock users.
 2. Independently review the two identities and retain the evidence privately.
-   Use a separate database role to insert the approved row with bound parameters.
+   Sign the finalized record as described below. An authorized operator can then insert the exact signed values with bound parameters.
 
    ```sql
    INSERT INTO enthusiadonors_glorious_accounts
@@ -48,8 +48,7 @@ this table and cannot establish account ownership on its own.
 
    Use the publisher source, canonical lowercase hyphenated nonzero UUIDs,
    an independent reviewer's UUID and the lowercase SHA-256 digest of the
-   evidence. The digest is an audit reference. The plugin validates its format
-   and trusts the reviewer's attestation. Never upsert or auto-import name matches.
+   evidence. The digest is an audit reference. The signed digest binds the reviewed record to both account IDs. Never upsert or auto-import name matches.
 3. Keep both uniqueness constraints. The publisher checks the link again under
    lock during the grant. LuckPerms must resolve the target UUID to a known
    name, resolve that name back to the target, and load the same user. If an
@@ -62,6 +61,52 @@ the accounts table from `glorious-schema.sql` and add nullable `store_uuid CHAR(
 to `enthusiadonors_glorious_awards`. Reconcile any existing winner rows against
 independent evidence first. Missing identity pairs fail closed. Never copy legacy
 winner IDs into both fields by assumption or discard a claim to retry a grant.
+
+## Reviewer signatures without database administration
+
+Use a private directory on the independent reviewer's computer, outside the
+checkout and server. Keep the private key, password and evidence off Bloom.
+Use Java 21 or later. Generate one encrypted keystore per reviewer once,
+retaining a secure backup. Enter a strong password at the prompt.
+
+```text
+keytool -genkeypair -alias glorious -keyalg Ed25519 -storetype PKCS12 -keystore reviewer.p12 -dname "CN=Glorious Reviewer"
+```
+
+For each completed review run the tool from the private directory. Substitute
+the actual path to the tool and the identifiers. Verify the displayed source,
+UUIDs and evidence hash before typing VERIFIED. Use the final record, never a
+pending review template. The signer hashes the file and relies on the human
+reviewer for its contents.
+
+```text
+java /path/to/ops/SignGlorious.java approve reviewer.p12 <reviewer-uuid> <source-id> <store-uuid> <minecraft-uuid> <final-record>
+```
+
+The tool prints the five SQL parameters and creates two public verification
+files under `glorious-approvals`. Install only `reviewer.pub` and the applicable
+`<store-uuid>.sig` files in `plugins/EnthusiaDonors/glorious-approvals/` on each
+publisher. Verify the public key with the reviewer through a trusted channel.
+Restrict writes to that directory independently of database access. Use one
+pinned reviewer UUID and public key across publishers. Missing or invalid
+reviewer configuration prevents startup of the award cycle. Each link is
+verified during selection and under the lease before calling LuckPerms.
+The signature covers the version, publisher source, both UUIDs, reviewer UUID
+and evidence digest. No extra SQL column or database grant is needed.
+
+To revoke a pending link, withdraw its signature on every publisher before
+the next attempt. For key rotation, pause awards, investigate outstanding
+claims, re-sign valid records with the new key and replace the pinned file
+on every publisher before starting new cycles. Keys are loaded at cycle
+initialization. A replacement signature cannot redirect a claimed month.
+Removing a signature cannot cancel an in-flight save or remove an existing
+rank. Do not restore a withdrawn signature from an older backup.
+
+Prefer restricted SQL roles where available. This independent signature
+check prevents a database writer alone from authorizing a fabricated account
+pair. It cannot prevent a privileged SQL writer from deleting history or
+blocking awards, or defend against someone controlling the plugin or its
+trusted files. Preserve backups and review unexpected journal changes.
 
 ## Rollout and recovery
 
