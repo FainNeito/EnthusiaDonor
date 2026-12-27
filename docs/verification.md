@@ -482,3 +482,16 @@ Verification: Maven verify passed (255 passed, one skipped). Synthetic fixtures 
   failures or skips. The lease disconnect probe confirmed that a durable claim
   prevents a second grant attempt after takeover. A save already in flight can
   still complete after disconnect. Local evidence is under the D: glorious job.
+- The Velocity relay passed local clean verify. A Paper 26.4.1 and LuckPerms
+  5.5.95 loopback test used the real scheduler, a synthetic HTTP fixture and
+  disposable MariaDB. The first one-minute poll before simulated UTC close
+  recorded no award. The next poll and two matching scans granted permanent
+  global Glorious to the UUID credited for $19 plus an $11 gift, preserving
+  Founder and the primary group. A later poll with a higher corrected total
+  for the other UUID preserved the original award. The database contained
+  exactly one November award and no historical award. The initial fixture
+  held safely when the test clock froze before scan completion. The corrected
+  fixture used an advancing clock after the boundary. See scheduled-paper.log.
+- GitHub's Java 21 and Java 25 checks passed on code commit 2ee80a9. The live
+  award flag remains off by default. Store-side mapping and activation are
+  outside this draft verification.

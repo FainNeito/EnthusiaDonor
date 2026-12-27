@@ -68,3 +68,8 @@ verifies that LuckPerms loaded the same UUID before touching its memberships.
 When verified data changes the winner after a READY claim, that month remains
 held for review and the recorded UUID remains intact. Later months continue
 independently. A finalized award is durable across subsequent refreshes.
+
+The scheduled loopback test passed across a simulated UTC month boundary with
+Paper, LuckPerms and MariaDB. It exercised gift attribution, the $30 threshold,
+preservation of Founder and late data after finalization. See verification.md
+for the evidence and limits. Deployment status is draft PR only.
