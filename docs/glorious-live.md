@@ -2,10 +2,9 @@
 
 ## Decision and scope, December 27
 
-Grant permanent global Glorious to the official monthly leaderboard’s first Minecraft UUID
+Grant permanent global Glorious to the verified Minecraft account linked to the official monthly leader
 when its total reaches at least $30.00 at calendar close in the configured timezone.
-Include gifts exactly where the leaderboard credits them. Never substitute a buyer,
-name match, runner-up or staff-selected UUID. Older payer review records have no
+Include gifts exactly where the leaderboard credits them. Never infer a target from a name, gift recipient or runner-up. Older payer review records have no
 effect. The status and uncertain-save confirmation commands cannot change the winner.
 
 ## Execution
@@ -26,6 +25,44 @@ effect. The status and uncertain-save confirmation commands cannot change the wi
 5. Cache finished months only for the current publisher cycle. On takeover, read
    durable decisions before attempting any grant. Check unresolved saves against LuckPerms storage.
 
+## Verified account links
+
+Rank payments by the credited store UUID before resolving any Minecraft account.
+Even identical UUIDs require a reviewed link. Only a separate trusted reviewer
+can provision links in `enthusiadonors_glorious_accounts`. The publisher reads
+this table and cannot establish account ownership on its own.
+
+1. Obtain an authenticated link between the exact credited store account and
+   the server's authenticated Minecraft UUID. For example, verify the same
+   single-use challenge in an authenticated store account and an authenticated
+   network session. A display name, skin, gift delivery command or name lookup
+   alone is insufficient. Use the UUID the network sees for linked Bedrock users.
+2. Independently review the two identities and retain the evidence privately.
+   Use a separate database role to insert the approved row with bound parameters.
+
+   ```sql
+   INSERT INTO enthusiadonors_glorious_accounts
+       (source_id, store_uuid, minecraft_uuid, reviewer_uuid, evidence_digest)
+   VALUES (?, ?, ?, ?, ?)
+   ```
+
+   Use the publisher source, canonical lowercase hyphenated nonzero UUIDs,
+   an independent reviewer's UUID and the lowercase SHA-256 digest of the
+   evidence. The digest is an audit reference. The plugin validates its format
+   and trusts the reviewer's attestation. Never upsert or auto-import name matches.
+3. Keep both uniqueness constraints. The publisher checks the link again under
+   lock during the grant. LuckPerms must resolve the target UUID to a known
+   name, resolve that name back to the target, and load the same user. If an
+   unlinked leader wins, the month stays open for another eligible scan and
+   status can show no decision. A changed link cannot redirect a READY claim.
+   Recovery only checks the Minecraft UUID recorded at the original attempt.
+
+For an older draft database keep awards disabled, back up the journal, create
+the accounts table from `glorious-schema.sql` and add nullable `store_uuid CHAR(36)`
+to `enthusiadonors_glorious_awards`. Reconcile any existing winner rows against
+independent evidence first. Missing identity pairs fail closed. Never copy legacy
+winner IDs into both fields by assumption or discard a claim to retry a grant.
+
 ## Rollout and recovery
 
 Keep live awards disabled until the publisher, store UUID mapping, payment shape,
@@ -35,10 +72,10 @@ Readers do not grant. Test with a synthetic month and isolated permissions stora
 Do not enable while any legacy draft decision or in-flight save is unresolved.
 
 `glorious.live-enabled` defaults to false. Before activation, provision and
-review the four InnoDB tables in `glorious-schema.sql`, verify backup and
+review the five InnoDB tables in `glorious-schema.sql`, verify backup and
 permissions, and perform separate Paper/LuckPerms and MariaDB concurrency tests.
 For an `UNCERTAIN` or interrupted `GRANTING` decision, check
-`/edonors glorious status <yyyy-mm>` for the recorded winner UUID. On the next
+`/edonors glorious status <yyyy-mm>` for the store UUID and the Minecraft winner UUID. Use the latter for confirmation. On the next
 eligible refresh with a stable scan, the publisher searches LuckPerms storage
 for direct `group.glorious` nodes. It requires exactly one positive, permanent,
 context-free inheritance node for that UUID. A loaded user's cached membership
@@ -71,7 +108,7 @@ Verify real store package metadata separately from the
 ## Award identity and late corrections
 
 Tebex must supply a full, nonzero UUID, with or without hyphens. The publisher
-verifies that LuckPerms loaded the same UUID before touching its memberships.
+verifies that LuckPerms loaded the linked Minecraft UUID before touching its memberships.
 When verified data changes the winner after a READY claim, that month remains
 held for review and the recorded UUID remains intact. Later months continue
 independently. A finalized award is durable across subsequent refreshes.

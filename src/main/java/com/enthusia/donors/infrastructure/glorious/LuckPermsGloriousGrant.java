@@ -34,6 +34,14 @@ public final class LuckPermsGloriousGrant {
         }
     }
 
+    // loadUser alone can manufacture an empty profile for an arbitrary UUID.
+    private String knownName(UUID player) throws Exception {
+        var manager = api.getUserManager();
+        String name = manager.lookupUsername(player).get(10, TimeUnit.SECONDS);
+        if (name == null || name.isBlank()) return null;
+        return player.equals(manager.lookupUniqueId(name).get(10, TimeUnit.SECONDS)) ? name : null;
+    }
+
     /** Invoke after durably recording GRANTING. Uncertain saves await storage verification. */
     public Result grant(UUID player) {
         return grant(player,()->true);
@@ -41,10 +49,15 @@ public final class LuckPermsGloriousGrant {
     public Result grant(UUID player, BooleanSupplier validLease) {
         if(player==null || stopped.getAsBoolean() || !validLease.getAsBoolean() || api.getGroupManager().getGroup("glorious")==null) return Result.HELD;
         net.luckperms.api.model.user.User user;
-        try { user=api.getUserManager().loadUser(player).get(30,TimeUnit.SECONDS); }
+        try {
+            String name = knownName(player);
+            if (name == null || stopped.getAsBoolean() || !validLease.getAsBoolean()) return Result.HELD;
+            user = api.getUserManager().loadUser(player).get(30, TimeUnit.SECONDS);
+            if (user == null || !player.equals(user.getUniqueId()) || !name.equalsIgnoreCase(user.getUsername()))
+                return Result.HELD;
+        }
         catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); return Result.HELD; }
         catch(Exception unavailable) { return Result.HELD; }
-        if (user == null || !player.equals(user.getUniqueId())) return Result.HELD;
         var nodes=user.data().toCollection().stream().filter(n->n.getKey().equals("group.glorious")).toList();
         if(nodes.size()==1 && nodes.getFirst().getValue() && !nodes.getFirst().hasExpiry() && nodes.getFirst().getContexts().isEmpty())
             return storedMembership(player) ? Result.ALREADY_PRESENT : Result.UNCERTAIN;

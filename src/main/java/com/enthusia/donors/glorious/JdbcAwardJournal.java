@@ -57,6 +57,41 @@ public final class JdbcAwardJournal {
             }
         });
     }
+    private static UUID canonical(String value) {
+        if (value == null) return null;
+        UUID id = UUID.fromString(value);
+        if (!id.toString().equals(value) || id.equals(new UUID(0, 0)))
+            throw new IllegalArgumentException("Invalid account UUID");
+        return id;
+    }
+
+    public Optional<UUID> verifiedAccount(String token, long epoch, UUID store) throws SQLException {
+        return transaction(token, epoch, (c, now) -> verifiedAccount(c, store, false));
+    }
+
+    private Optional<UUID> verifiedAccount(Connection c, UUID store, boolean lock) throws SQLException {
+        String sql = """
+                SELECT store_uuid, minecraft_uuid, reviewer_uuid, evidence_digest
+                FROM enthusiadonors_glorious_accounts WHERE source_id=? AND store_uuid=?
+                """ + (lock && dialect == Dialect.MARIADB ? " FOR UPDATE" : "");
+        try (var p = c.prepareStatement(sql)) {
+            p.setString(1, source);
+            p.setString(2, store.toString());
+            try (var rows = p.executeQuery()) {
+                if (!rows.next() || !store.equals(canonical(rows.getString(1)))) return Optional.empty();
+                UUID target = canonical(rows.getString(2));
+                UUID reviewer = canonical(rows.getString(3));
+                String evidence = rows.getString(4);
+                if (reviewer == null || reviewer.equals(target) || reviewer.equals(store)
+                        || evidence == null || !evidence.matches("[0-9a-f]{64}") || rows.next())
+                    return Optional.empty();
+                return Optional.ofNullable(target);
+            } catch (IllegalArgumentException invalid) {
+                return Optional.empty();
+            }
+        }
+    }
+
     /** Persist one immutable winner/no-winner per eligible month; conflicts are held, never overwritten. */
     public AwardDecision decide(String token,long epoch,ZoneId timezone,AwardDecision decision) throws SQLException {
         Objects.requireNonNull(timezone);Objects.requireNonNull(decision);
@@ -68,19 +103,20 @@ public final class JdbcAwardJournal {
             }
             if(!timezone.getId().equals(storedZone) || !new ActivationBoundary(Instant.ofEpochMilli(activated),timezone).mayFinalize(decision.month(),Instant.ofEpochMilli(now)))
                 throw new SQLException("Month is outside activation boundary");
-            try(PreparedStatement p=c.prepareStatement(insertIgnore()+"enthusiadonors_glorious_awards(source_id,month_key,winner_uuid,state) VALUES (?,?,?,?)")) {
-                p.setString(1,source);p.setString(2,decision.month().toString());p.setString(3,decision.winner()==null?null:decision.winner().toString());p.setString(4,decision.state().name());p.executeUpdate();
+            try(PreparedStatement p=c.prepareStatement(insertIgnore()+"enthusiadonors_glorious_awards(source_id,month_key,winner_uuid,state,store_uuid) VALUES (?,?,?,?,?)")) {
+                p.setString(1,source);p.setString(2,decision.month().toString());p.setString(3,decision.winner()==null?null:decision.winner().toString());p.setString(4,decision.state().name());
+                p.setString(5,decision.storeUuid()==null?null:decision.storeUuid().toString());p.executeUpdate();
             }
             AwardDecision stored=read(c,decision.month());
-            if(!Objects.equals(stored.winner(),decision.winner()))throw new SQLException("Conflicting immutable monthly winner");
+            if(!Objects.equals(stored.storeUuid(),decision.storeUuid()) || !Objects.equals(stored.winner(),decision.winner()))throw new SQLException("Conflicting immutable monthly winner");
             return stored;
         });
     }
     private AwardDecision read(Connection c,YearMonth month) throws SQLException {
-        try(PreparedStatement p=c.prepareStatement("SELECT winner_uuid,state FROM enthusiadonors_glorious_awards WHERE source_id=? AND month_key=?")) {
+        try(PreparedStatement p=c.prepareStatement("SELECT winner_uuid,state,store_uuid FROM enthusiadonors_glorious_awards WHERE source_id=? AND month_key=?")) {
             p.setString(1,source);p.setString(2,month.toString());try(ResultSet r=p.executeQuery()) {
                 if(!r.next())throw new SQLException("Award missing");String id=r.getString(1);
-                try{return new AwardDecision(month,id==null?null:UUID.fromString(id),AwardDecision.State.valueOf(r.getString(2)));}
+                try{return new AwardDecision(month,canonical(id),AwardDecision.State.valueOf(r.getString(2)),canonical(r.getString(3)));}
                 catch(RuntimeException invalid){throw new SQLException("Invalid stored award",invalid);}
             }
         }
@@ -146,12 +182,13 @@ public final class JdbcAwardJournal {
         return transaction(token, epoch, (connection, now) -> {
             try (PreparedStatement update = connection.prepareStatement("""
                     UPDATE enthusiadonors_glorious_awards SET state='AWARDED'
-                    WHERE source_id=? AND month_key=? AND winner_uuid=? AND state=?
+                    WHERE source_id=? AND month_key=? AND winner_uuid=? AND state=? AND store_uuid=?
                     """)) {
                 update.setString(1, source);
                 update.setString(2, claim.month().toString());
                 update.setString(3, claim.winner().toString());
                 update.setString(4, claim.state().name());
+                update.setString(5, claim.storeUuid().toString());
                 return update.executeUpdate() == 1;
             }
         });
@@ -190,11 +227,15 @@ public final class JdbcAwardJournal {
 
     /** Hold the publisher row lock across the external grant while the database connection survives.
      * A disconnected transaction cannot fence an already-started external LuckPerms write. */
-    public AwardCoordinator.GrantResult guardedGrant(String token,long epoch,UUID player,
+    public AwardCoordinator.GrantResult guardedGrant(String token,long epoch,UUID store,UUID player,
             java.util.function.BiFunction<UUID,java.util.function.BooleanSupplier,AwardCoordinator.GrantResult> grant) throws SQLException {
-        return transaction(token,epoch,(connection,now) -> grant.apply(player,() -> {
-            try { lockLease(connection,token,epoch); return true; }
-            catch(SQLException lost) { return false; }
-        }));
+        return transaction(token,epoch,(connection,now) -> {
+            if (verifiedAccount(connection, store, true).filter(player::equals).isEmpty())
+                return AwardCoordinator.GrantResult.HELD;
+            return grant.apply(player,() -> {
+                try { lockLease(connection,token,epoch); return true; }
+                catch(SQLException lost) { return false; }
+            });
+        });
     }
 }

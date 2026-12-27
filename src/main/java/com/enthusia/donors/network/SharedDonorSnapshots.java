@@ -82,7 +82,7 @@ public final class SharedDonorSnapshots implements AutoCloseable {
             throw new IllegalStateException("Active publisher lease required for Glorious awards");
         var journal=new com.enthusia.donors.glorious.JdbcAwardJournal(this::openDatabase,com.enthusia.donors.glorious.JdbcAwardJournal.Dialect.MARIADB,settings.sourceId());
         return com.enthusia.donors.infrastructure.glorious.GloriousAwardService.start(journal,bootToken,expectedEpoch,timezone,
-                player -> journal.guardedGrant(bootToken,expectedEpoch,player,grant), storedMembership);
+                grant, storedMembership);
     }
     public long revision() {return consumer.revision();}
     public SnapshotRead.Status readState() {return consumer.lastRead();}

@@ -27,6 +27,9 @@ class LuckPermsGloriousGrantTest {
         when(api.getUserManager()).thenReturn(manager);when(api.getGroupManager()).thenReturn(groups);
         when(groups.getGroup("glorious")).thenReturn(mock(Group.class));when(api.getMessagingService()).thenReturn(Optional.empty());
         when(manager.loadUser(id)).thenReturn(CompletableFuture.completedFuture(user));when(manager.saveUser(user)).thenReturn(CompletableFuture.completedFuture(null));
+        when(manager.lookupUsername(id)).thenReturn(CompletableFuture.completedFuture("Player"));
+        when(manager.lookupUniqueId("Player")).thenReturn(CompletableFuture.completedFuture(id));
+        when(user.getUsername()).thenReturn("player");
         when(user.getUniqueId()).thenReturn(id);
         when(user.data()).thenReturn(data);when(data.toCollection()).thenAnswer(x->List.copyOf(nodes));
         when(data.add(any())).thenAnswer(x->{nodes.add(x.getArgument(0));return DataMutateResult.SUCCESS;});
@@ -99,6 +102,28 @@ class LuckPermsGloriousGrantTest {
         nodes.add(glorious);
         when(manager.searchAll(any())).thenReturn(CompletableFuture.completedFuture(Map.of()));
         assertEquals(LuckPermsGloriousGrant.Result.UNCERTAIN, grant.grant(id));
+        verify(manager, never()).saveUser(any());
+    }
+
+    @Test void unknownStoreUuidMustNotCreateALuckPermsUser() {
+        when(manager.lookupUsername(id)).thenReturn(CompletableFuture.completedFuture(null));
+        assertEquals(LuckPermsGloriousGrant.Result.HELD, grant.grant(id));
+        verify(manager, never()).loadUser(any());
+        verify(manager, never()).saveUser(any());
+    }
+    @Test void staleAccountIndexCannotAuthorizeAGrant() {
+        when(manager.lookupUsername(id)).thenReturn(CompletableFuture.completedFuture("Player"));
+        when(manager.lookupUniqueId("Player")).thenReturn(CompletableFuture.completedFuture(UUID.randomUUID()));
+        assertEquals(LuckPermsGloriousGrant.Result.HELD, grant.grant(id));
+        verify(manager, never()).saveUser(any());
+    }
+
+    @Test void changedLoadedNameAndLookupFailureBothHoldBeforeMutation() {
+        when(user.getUsername()).thenReturn("AnotherPlayer");
+        assertEquals(LuckPermsGloriousGrant.Result.HELD, grant.grant(id));
+        when(manager.lookupUsername(id)).thenReturn(CompletableFuture.failedFuture(new IllegalStateException()));
+        assertEquals(LuckPermsGloriousGrant.Result.HELD, grant.grant(id));
+        verify(data, never()).add(any());
         verify(manager, never()).saveUser(any());
     }
 }

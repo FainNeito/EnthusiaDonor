@@ -6,7 +6,7 @@ import com.enthusia.donors.tebex.StableAwardScan;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
-import java.util.function.Predicate;
+import java.util.function.*;
 
 /** One publisher lease's award workflow. Call start at activation, before any month closes. */
 public final class GloriousAwardService {
@@ -14,22 +14,24 @@ public final class GloriousAwardService {
     private final String token;
     private final long epoch;
     private final ActivationBoundary boundary;
-    private final AwardCoordinator coordinator;
+    private final PublisherAwardJournal publisher;
+    private final BiFunction<UUID, BooleanSupplier, AwardCoordinator.GrantResult> grant;
     private final Predicate<UUID> storedMembership;
 
     private GloriousAwardService(JdbcAwardJournal journal,String token,long epoch,ActivationBoundary boundary,
-                                 AwardCoordinator.Grant grant, Predicate<UUID> storedMembership) {
+                                 BiFunction<UUID, BooleanSupplier, AwardCoordinator.GrantResult> grant, Predicate<UUID> storedMembership) {
         this.storedMembership = Objects.requireNonNull(storedMembership);
         this.journal=journal;this.token=token;this.epoch=epoch;this.boundary=boundary;
-        this.coordinator=new AwardCoordinator(new PublisherAwardJournal(journal,token,epoch,boundary.timezone()),grant);
+        this.publisher = new PublisherAwardJournal(journal, token, epoch, boundary.timezone());
+        this.grant = grant;
     }
     /** Persists the first activation boundary using database time and checks the active lease. */
-    public static GloriousAwardService start(JdbcAwardJournal journal,String token,long epoch,ZoneId timezone,AwardCoordinator.Grant grant) throws Exception {
+    public static GloriousAwardService start(JdbcAwardJournal journal,String token,long epoch,ZoneId timezone,BiFunction<UUID, BooleanSupplier, AwardCoordinator.GrantResult> grant) throws Exception {
         return start(journal, token, epoch, timezone, grant, ignored -> false);
     }
 
     public static GloriousAwardService start(JdbcAwardJournal journal, String token, long epoch, ZoneId timezone,
-                                             AwardCoordinator.Grant grant, Predicate<UUID> storedMembership) throws Exception {
+                                             BiFunction<UUID, BooleanSupplier, AwardCoordinator.GrantResult> grant, Predicate<UUID> storedMembership) throws Exception {
         Objects.requireNonNull(journal);Objects.requireNonNull(grant);
         return new GloriousAwardService(journal,token,epoch,journal.activate(token,epoch,timezone),grant,storedMembership);
     }
@@ -62,9 +64,15 @@ public final class GloriousAwardService {
         }
         var decision = LeaderboardAward.decide(month, scan.payments(), config, exclusions, minimum);
         // A late correction cannot replace a READY claim or interrupt later months.
-        if (existing.isPresent() && !Objects.equals(existing.get().winner(), decision.playerId()))
+        if (existing.isPresent() && !Objects.equals(existing.get().storeUuid(), decision.playerId()))
             return AwardCoordinator.Result.HELD;
-        return coordinator.process(month, decision);
+        var coordinator = new AwardCoordinator(publisher, player ->
+                journal.guardedGrant(token, epoch, decision.playerId(), player, grant));
+        if (decision.status() != MonthlyWinner.Status.WINNER) return coordinator.process(month, decision);
+        var target = journal.verifiedAccount(token, epoch, decision.playerId());
+        if (target.isEmpty() || existing.isPresent() && !existing.get().winner().equals(target.get()))
+            return AwardCoordinator.Result.HELD;
+        return coordinator.process(month, decision, target.get());
     }
     private void checkSource(StableAwardScan scan,DonorsConfig config) {
         Objects.requireNonNull(scan);Objects.requireNonNull(config);

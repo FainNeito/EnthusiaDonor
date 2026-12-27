@@ -17,11 +17,15 @@ public final class AwardCoordinator {
     public AwardCoordinator(Journal journal,Grant grant) {this.journal=Objects.requireNonNull(journal);this.grant=Objects.requireNonNull(grant);}
 
     public Result process(java.time.YearMonth month, MonthlyWinner.Decision winner) throws Exception {
+        return process(month, winner, winner.playerId());
+    }
+
+    public Result process(java.time.YearMonth month, MonthlyWinner.Decision winner, UUID minecraft) throws Exception {
         Objects.requireNonNull(month);Objects.requireNonNull(winner);
         if(winner.status()==MonthlyWinner.Status.HOLD)return Result.HELD;
-        AwardDecision proposed=winner.status()==MonthlyWinner.Status.NO_WINNER ? AwardDecision.noWinner(month) : AwardDecision.winner(month,winner.playerId());
+        AwardDecision proposed=winner.status()==MonthlyWinner.Status.NO_WINNER ? AwardDecision.noWinner(month) : new AwardDecision(month, minecraft, AwardDecision.State.READY, winner.playerId());
         AwardDecision stored=journal.decide(proposed);
-        if(!stored.month().equals(proposed.month()) || !Objects.equals(stored.winner(),proposed.winner()))throw new IllegalStateException("Stored winner conflict");
+        if(!stored.month().equals(proposed.month()) || !Objects.equals(stored.storeUuid(), proposed.storeUuid()) || !Objects.equals(stored.winner(),proposed.winner()))throw new IllegalStateException("Stored winner conflict");
         if(stored.state()==AwardDecision.State.NO_WINNER)return Result.NO_WINNER;
         if(stored.state()==AwardDecision.State.GRANTING || stored.state()==AwardDecision.State.UNCERTAIN)return Result.UNCERTAIN;
         if(stored.state()!=AwardDecision.State.READY)return Result.ALREADY_RECORDED;

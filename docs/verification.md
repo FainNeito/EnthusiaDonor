@@ -544,3 +544,36 @@ ranks. Each run used a new database and synthetic UUID.
 - This validates a shared MariaDB setup. It does not identify the production
   backend, prove live gift attribution, or test a production payment. No
   deployment or enablement. See glorious-live.md for the read-only checks.
+
+## PR 6 — verified Minecraft target for Glorious
+
+- Read-only observations. The live publisher, Hub and proxy shared a MySQL
+  destination, prefix, SQL messaging and direct Glorious membership sample.
+  A gift lookup confirmed the official board credited the store customer while
+  the package went to another player. Both leading store UUIDs resolved to
+  unknown LuckPerms users. Matching display names returned different UUIDs.
+  No private identifiers or inferred bindings were imported.
+- Plan. Select the official leader using existing payment rules, resolve one
+  source-specific reviewed link, pin both UUIDs, recheck under the lease and
+  mapping locks, then verify the target in LuckPerms before any node change.
+- Red. Before implementation an unmapped winner was awarded, an unknown
+  account saved and a stale reverse index saved (mapping-red.log). A separate
+  revoked-link test reached the save before the locked recheck was implemented
+  (mapping-revoke-red.log).
+- Green. Offline clean verify passed 395 tests with zero skips, including
+  malformed and self-approved links, changed READY and interrupted claims,
+  conflicting names, missing identity and no runner-up fallback. MariaDB
+  disconnect checks and the Velocity relay build passed (mapping-final.log,
+  mapping-relay.log).
+- Isolated Paper 26.4.1 and LuckPerms 5.5.95 with MariaDB journal, distinct
+  synthetic store and Minecraft UUIDs, $19 plus an $11 gift. The linked
+  Minecraft account alone received Glorious. Founder and primary group stayed
+  intact. The stored pair survived uncertain-save recovery (mapping-paper.log).
+  Two isolated instances sharing MariaDB also held an unknown UUID before
+  registration, then propagated the verified membership to a loaded reader.
+  SQL counted one Founder and one Glorious (mapped-writer.log, mapped-reader.log).
+  Evidence is in job 20261227-012926-glorious-c0e85b14.
+- Review. The database reviewer is trusted to verify ownership and retain
+  evidence. No automated ownership challenge is provided. The test database
+  differs from production MySQL. No live schema, binding, rank, deployment or
+  restart changes. Keep awards disabled until provisioning and link review.

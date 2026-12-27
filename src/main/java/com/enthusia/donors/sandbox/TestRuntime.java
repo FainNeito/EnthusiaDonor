@@ -190,7 +190,7 @@ public final class TestRuntime implements CommandExecutor,TabCompleter,Listener,
         YearMonth month=YearMonth.parse(args[2]);
         if(args[1].equalsIgnoreCase("status")) {
             if(args.length!=3)throw new IllegalArgumentException("Use glorious status <yyyy-mm>.");
-            watch(sender,officialDonors.gloriousStatus(month),decision->reply(sender,decision.map(d->"Glorious "+month+": "+d.state()+"; winner UUID: "+(d.winner()==null?"none":d.winner())).orElse("No Glorious decision recorded for "+month+".")));return;
+            watch(sender,officialDonors.gloriousStatus(month),decision->reply(sender,decision.map(d->"Glorious "+month+": "+d.state()+" | store UUID: "+d.storeUuid()+" | Minecraft UUID: "+(d.winner()==null?"none":d.winner())).orElse("No Glorious decision recorded for "+month+".")));return;
         }
         if(args[1].equalsIgnoreCase("confirm")) {
             if(args.length!=6 || !args[5].equalsIgnoreCase("rank-verified"))
