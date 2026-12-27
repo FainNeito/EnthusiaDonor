@@ -23,6 +23,7 @@ public final class LuckPermsGloriousGrant {
         try { user=api.getUserManager().loadUser(player).get(30,TimeUnit.SECONDS); }
         catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); return Result.HELD; }
         catch(Exception unavailable) { return Result.HELD; }
+        if (user == null || !player.equals(user.getUniqueId())) return Result.HELD;
         var nodes=user.data().toCollection().stream().filter(n->n.getKey().equals("group.glorious")).toList();
         if(nodes.size()==1 && nodes.getFirst().getValue() && !nodes.getFirst().hasExpiry() && nodes.getFirst().getContexts().isEmpty()) return Result.ALREADY_PRESENT;
         if(!nodes.isEmpty() || stopped.getAsBoolean() || !validLease.getAsBoolean()) return Result.HELD;

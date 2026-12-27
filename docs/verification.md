@@ -464,3 +464,21 @@ Verification: Maven verify passed (255 passed, one skipped). Synthetic fixtures 
 - Local Paper 26.4.1 build 90, LuckPerms 5.5.95 and an isolated MariaDB database with the documented schema passed together. A local probe injected a synthetic loopback client and explicitly triggered the publisher refresh with an earlier activation boundary. Three payments ($19 + $11 vs $29.99) produced the expected permanent global Glorious while preserving Founder. Two refreshes made four payment requests (two display reads and two matching scans). The console status command returned AWARDED and the correct UUID.
 - The disposable fixture then simulated UNCERTAIN for that saved membership. The wrong UUID failed confirmation. The correct UUID produced exactly one audited recovery. An earlier two-boot SQLite probe on 58b1d32 observed AWARDED with one grant and ALREADY_RECORDED with zero on the second boot.
 - Limits. These probes did not wait for a real calendar boundary, use live store credentials or test a production rollout. Validate store identity mapping and completeness before activation. A disconnect cannot cancel an in-flight external save.
+
+## December 27 award boundary regression checks
+
+- Reviewed against draft head 56b5624 and main b4a6938. The award uses the same
+  payment eligibility and monthly ordering as the official leaderboard. Both
+  attribute the payment to its Tebex player UUID, including gifts. The award
+  rebuilds the closed month from verified history through its configured close.
+- Red evidence in boundary-red.log. The strict scan accepted an abbreviated or
+  nil UUID, the grant adapter accepted a different loaded account, and a changed
+  READY winner interrupted processing of the next month.
+- Green evidence in boundary-green.log. All 24 focused tests passed. Invalid
+  UUIDs now fail the award scan, an inconsistent LuckPerms user is held before
+  mutation, and a late correction holds the conflicting month while later months
+  remain eligible for processing. The existing winner stays immutable.
+- Offline Maven clean verify with MariaDB 11.4.5 passed all 385 tests, with zero
+  failures or skips. The lease disconnect probe confirmed that a durable claim
+  prevents a second grant attempt after takeover. A save already in flight can
+  still complete after disconnect. Local evidence is under the D: glorious job.

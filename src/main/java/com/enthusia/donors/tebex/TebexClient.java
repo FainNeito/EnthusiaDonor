@@ -378,7 +378,12 @@ public final class TebexClient {
                     + normalized.substring(20);
         }
         try {
-            return Optional.of(UUID.fromString(normalized));
+            // UUID.fromString also accepts abbreviated groups and silently zero-pads them.
+            UUID id = UUID.fromString(normalized);
+            if (!id.toString().equalsIgnoreCase(normalized)
+                    || (id.getMostSignificantBits() == 0 && id.getLeastSignificantBits() == 0))
+                return Optional.empty();
+            return Optional.of(id);
         } catch (IllegalArgumentException ex) {
             return Optional.empty();
         }

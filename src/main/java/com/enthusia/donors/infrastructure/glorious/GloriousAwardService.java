@@ -46,7 +46,11 @@ public final class GloriousAwardService {
             if(state==AwardDecision.State.GRANTING || state==AwardDecision.State.UNCERTAIN)
                 return AwardCoordinator.Result.UNCERTAIN;
         }
-        return coordinator.process(month, LeaderboardAward.decide(month,scan.payments(),config,exclusions,minimum));
+        var decision = LeaderboardAward.decide(month, scan.payments(), config, exclusions, minimum);
+        // A late correction cannot replace a READY claim or interrupt later months.
+        if (existing.isPresent() && !Objects.equals(existing.get().winner(), decision.playerId()))
+            return AwardCoordinator.Result.HELD;
+        return coordinator.process(month, decision);
     }
     private void checkSource(StableAwardScan scan,DonorsConfig config) {
         Objects.requireNonNull(scan);Objects.requireNonNull(config);

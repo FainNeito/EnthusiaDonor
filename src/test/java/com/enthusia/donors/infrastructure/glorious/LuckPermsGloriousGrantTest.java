@@ -27,6 +27,7 @@ class LuckPermsGloriousGrantTest {
         when(api.getUserManager()).thenReturn(manager);when(api.getGroupManager()).thenReturn(groups);
         when(groups.getGroup("glorious")).thenReturn(mock(Group.class));when(api.getMessagingService()).thenReturn(Optional.empty());
         when(manager.loadUser(id)).thenReturn(CompletableFuture.completedFuture(user));when(manager.saveUser(user)).thenReturn(CompletableFuture.completedFuture(null));
+        when(user.getUniqueId()).thenReturn(id);
         when(user.data()).thenReturn(data);when(data.toCollection()).thenAnswer(x->List.copyOf(nodes));
         when(data.add(any())).thenAnswer(x->{nodes.add(x.getArgument(0));return DataMutateResult.SUCCESS;});
         var registry=mock(NodeBuilderRegistry.class);var builder=mock(InheritanceNode.Builder.class);
@@ -65,5 +66,11 @@ class LuckPermsGloriousGrantTest {
         assertEquals(LuckPermsGloriousGrant.Result.UNCERTAIN,grant.grant(id,valid::get));
         verify(manager).saveUser(user);
         verify(api,never()).getMessagingService();
+    }
+    @Test void mismatchedLoadedAccountIsHeldBeforeMutation() {
+        when(user.getUniqueId()).thenReturn(UUID.randomUUID());
+        assertEquals(LuckPermsGloriousGrant.Result.HELD, grant.grant(id));
+        verify(data, never()).add(any());
+        verify(manager, never()).saveUser(any());
     }
 }

@@ -64,4 +64,10 @@ class TebexAwardCompletenessTest {
         }
         verify(http,times(2)).sendAsync(argThat(req -> req.uri().equals(URI.create(endpoint+"?paged=1&page=1"))),any());
     }
+    @Test void abbreviatedOrNilAccountCannotBecomeAnAwardTarget() {
+        for (String id : java.util.List.of("1-2-3-4-5", "00000000000000000000000000000000")) {
+            String body = page(COMPLETE.replace("365bfa21803249ee9b634fe890c9d43f", id));
+            assertThrows(TebexClient.TebexException.class, () -> client.parseAwardPayments(body));
+        }
+    }
 }

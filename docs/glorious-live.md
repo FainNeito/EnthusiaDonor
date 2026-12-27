@@ -60,3 +60,11 @@ the test did not use a real LuckPerms instance or live data. Fixture source:
 `src/test/fixtures/MariaDbLeaseLossProbe.java`. The official Tebex example shows
 package entries with numeric IDs, but does not prove every real store payment has
 nonempty package metadata: https://docs.tebex.io/plugin/endpoints/payments.
+
+## Award identity and late corrections
+
+Tebex must supply a full, nonzero UUID, with or without hyphens. The publisher
+verifies that LuckPerms loaded the same UUID before touching its memberships.
+When verified data changes the winner after a READY claim, that month remains
+held for review and the recorded UUID remains intact. Later months continue
+independently. A finalized award is durable across subsequent refreshes.

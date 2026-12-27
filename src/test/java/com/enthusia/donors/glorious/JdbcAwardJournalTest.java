@@ -141,4 +141,40 @@ class JdbcAwardJournalTest {
         }));
         assertEquals(1,calls.get());
     }
+    @Test void changedReadyWinnerHoldsOnlyItsMonthAcrossPublisherTicks() throws Exception {
+        setup();
+        var first = YearMonth.now(UTC).minusMonths(2);
+        var next = first.plusMonths(1);
+        seedActivation(first.atDay(1).atStartOfDay(UTC).toInstant());
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test");
+        UUID original = UUID.randomUUID(), late = UUID.randomUUID(), winner = UUID.randomUUID();
+        journal.decide("owner", 7, UTC, AwardDecision.winner(first, original));
+        var grants = new java.util.ArrayList<UUID>();
+        var service = GloriousAwardService.start(journal, "owner", 7, UTC, player -> {
+            grants.add(player);
+            return AwardCoordinator.GrantResult.SAVED;
+        });
+        var config = org.mockito.Mockito.mock(com.enthusia.donors.config.DonorsConfig.class);
+        org.mockito.Mockito.when(config.timezone()).thenReturn(UTC);
+        org.mockito.Mockito.when(config.tebexApiKey()).thenReturn("test");
+        var now = Instant.now();
+        var minimum = new java.math.BigDecimal("30");
+        var scan = AwardScanFixture.create(now, now, java.util.List.of(
+                payment(first, original, "a", "30"), payment(first, late, "b", "31"),
+                payment(next, winner, "c", "30")));
+        try (var cycle = new com.enthusia.donors.infrastructure.glorious.GloriousPublisherCycle(
+                service.boundary(), () -> true, () -> java.util.concurrent.CompletableFuture.completedFuture(scan),
+                (month, time, evidence) -> service.evaluate(month, time, evidence, config, java.util.Set.of(), minimum),
+                Runnable::run, Clock.fixed(now, UTC))) {
+            for (int i = 0; i < 2; i++)
+                assertEquals(com.enthusia.donors.infrastructure.glorious.GloriousPublisherCycle.Result.HELD, cycle.tick().join());
+        }
+        assertEquals(AwardDecision.winner(first, original), service.status(first).orElseThrow());
+        assertEquals(java.util.List.of(winner), grants);
+    }
+    private static com.enthusia.donors.model.PaymentRecord payment(YearMonth month, UUID id, String hash, String amount) {
+        var date = month.atDay(2).atStartOfDay(UTC).toInstant();
+        return new com.enthusia.donors.model.PaymentRecord(hash.repeat(64), id, "Recipient",
+                new java.math.BigDecimal(amount), "USD", "Complete", date, false, false, java.util.List.of(1), date);
+    }
 }
