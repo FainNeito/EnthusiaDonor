@@ -18,6 +18,37 @@
   concurrency paths; deliver reviewable PR without production activation.
 - [ ] Inventory sandbox features against actual live capabilities.
 
+## Missed Devotee expiry reconciliation — 2026-10-15
+
+- [x] Reproduce PR #3's identity, replacement-node and missing-default failures;
+  repair them with permanent regressions. Prior name-only INACTIVE classifications
+  are superseded by the stable binding requirement.
+- [x] Repair verification: 263 local tests pass; 157 used API descriptors across
+  20 interfaces match the live SMP LuckPerms JAR. Read-only unbound source probe
+  holds all reviewed offline-ID accounts. Latest CI is reported on PR #3.
+- [ ] Independently verify this offline-ID store's Minecraft UUID/customer mappings
+  before enabling historical cleanup; unbound identities remain held.
+
+- [x] Fetch canonical main and isolate `codex/devotee-reconciliation` from 3c50f934.
+- [x] Specify official non-expired-package authority, paid-history and identity
+  proof, repeated checks, higher-rank protection and failure boundaries in
+  [devotee-reconciliation.md](devotee-reconciliation.md).
+- [x] Implement disabled-by-default audit/enforce adapter on one Paper backend;
+  preserve sandbox isolation and existing Tebex purchase/expiry commands.
+- [x] Read-only real-source probe: five INACTIVE, two ACTIVE, two UNKNOWN among
+  reviewed direct holders excluding already-cleaned ChrisD34; no ranks changed.
+- [x] Local backend clean verify: 249 tests, no failures/errors/skips; Velocity
+  clean verify passed. Optional linking without LuckPerms passed.
+- [x] Actual SMP LuckPerms 5.5.85: 141 API method descriptors across 17 interfaces
+  remain compatible with compile API 5.4. This is binary evidence, not runtime
+  permission enforcement acceptance.
+- [x] Inspect implementation-head b5be5dd PR #3 checks: Java 21/25 artifact jobs
+  passed. Seven annotations concern existing runner/action/cache notices, not
+  source failures. No submitted/inline reviews; CodeRabbit skipped automatically
+  and requires a manual review trigger. Human/automated review remains pending.
+- [ ] Merge, build from clean merged source, and stage only if authorized.
+- [ ] Isolated enforcement acceptance, then separately authorized activation;
+  no restart/reload is authorized. Local tests/probes are not live enforcement.
 
 ## Real purchase incident — 2026-10-09
 
@@ -202,3 +233,25 @@ Requirements:
 - Hold a closed month containing pending Tebex payments to avoid premature
   no-winner or wrong-winner decisions. Full offline suite 246/246 passed
   (3419/3420); final-source Paper/LuckPerms and live verification remain.
+## Donation announcement details (2026-11-10)
+
+- [ ] Validate package name parsing and announcement rendering with real Tebex-compatible fixtures.
+- [ ] Identify an authoritative event source for gift buyer/recipient and renewal status; implement only after verified payload and deduplication behavior.
+- [ ] Verify the actual configured store URL and end-to-end live delivery in a separately authorized activation.
+- [ ] Verify the updated in-game donor message, divider wrapping, package hover, clickable store link and responsive interactive preview on actual supported clients; current HTML preview is local only.
+
+
+## Donor head emojis - source queue (test.18)
+
+- [x] Spec: head-emojis.md; fresh canonical main in an isolated branch.
+- [x] Prove: new queue tests failed compilation before implementation. Reproduced
+  optional LuckPerms class-link failure; fixed with a separate linking adapter.
+- [x] Engine: counted official snapshots, exact identity/bindings, bounded profile
+  reads, source PNG/YAML staging, stable glyphs and contextual owner permissions.
+- [x] Architecture: no pack publishing/dispatch port; no rank or sandbox writes.
+- [x] Refine: 225 backend tests pass; companion Velocity clean verify passes;
+  123 compile API descriptors exist in actual TEST LuckPerms 5.5.87.
+- [ ] GitHub exact-head CI and independent review; merge and clean merged build.
+- [ ] Verified bindings for mismatched Tebex/Minecraft UUIDs; no name-only grants.
+- [ ] Authorized TEST plugin startup, new paid-donor fixture, planned pack release
+  and player rendering acceptance. Running plugin has not been replaced.

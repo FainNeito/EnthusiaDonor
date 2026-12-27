@@ -84,7 +84,7 @@ public final class TestRuntime implements CommandExecutor,TabCompleter,Listener,
         plugin.getServer().getMessenger().registerOutgoingPluginChannel(plugin,ProxyChatBroadcast.CHANNEL);
         plugin.getServer().getPluginManager().registerEvents(menus,plugin);
         plugin.getServer().getPluginManager().registerEvents(this,plugin);
-        plugin.getLogger().warning("TEST BUILD: official displays, real announcements and Glorious awards have separate configuration. Sandbox previews remain isolated.");
+        plugin.getLogger().warning("TEST BUILD: public donor displays read official Tebex payments; real announcements are opt-in. Sandbox actions never write LuckPerms. Glorious awards and entitlement reconciliation require separate explicit configuration.");
         CompletableFuture.supplyAsync(() -> {
             try {return new SandboxEngine(new SandboxDatabase(plugin.getDataFolder().toPath().resolve("testing")),Instant.now(),settings.zone());}
             catch(Exception ex){throw new CompletionException(ex);}
@@ -440,8 +440,9 @@ public final class TestRuntime implements CommandExecutor,TabCompleter,Listener,
         if(!closed)io.execute(() -> {try{engine.database().finish(id,channel,status,detail);}catch(Exception ex){plugin.getLogger().warning("Could not store test dispatch receipt; do not blindly resend.");}});
     }
     private void discordPreview(CommandSender sender,Notice n){watch(sender,discord.send(n,settings),r -> reply(sender,"Discord: "+r.state()+" — "+r.detail()));}
-    public void storeLink(Player p){p.closeInventory();if(settings.storeUrl().isBlank()){reply(p,"Set store-url in testing.yml and use /edonors reload.");return;}
-        p.sendMessage(Component.text("[TEST] Visit the Enthusia Store",NamedTextColor.GREEN).decorate(TextDecoration.UNDERLINED).clickEvent(ClickEvent.openUrl(settings.storeUrl())));
+    public void storeLink(Player p){storeLink(p,false);}
+    public void storeLink(Player p,boolean sandbox){p.closeInventory();if(settings.storeUrl().isBlank()){reply(p,sandbox?"Set store-url in testing.yml and use /edonors reload.":"The store link is currently unavailable.");return;}
+        p.sendMessage(Component.text((sandbox?"[TEST] ":"")+"Visit the Enthusia Store",NamedTextColor.GREEN).decorate(TextDecoration.UNDERLINED).clickEvent(ClickEvent.openUrl(settings.storeUrl())));
     }
     public void showLogs(CommandSender sender){watch(sender,engine.logs(),lines -> {reply(sender,"Recent sandbox audit entries (newest first):");lines.stream().limit(15).forEach(line -> reply(sender,line));});}
     public void luckPermsReference(CommandSender sender){
@@ -452,7 +453,7 @@ public final class TestRuntime implements CommandExecutor,TabCompleter,Listener,
         reply(sender,"Official donors: "+officialDonors.cache().snapshot().alltime().size()+" | sandbox profiles: "+view().people().size()+" | sandbox payments: "+view().payments().size());
         reply(sender,"Shared donors: "+officialDonors.networkStatus());
         reply(sender,"Network relay: "+(relay==null?"DISABLED (legacy MessageRaw)":relay.status()));
-        reply(sender,"Official Tebex reads: "+officialDonors.cache().state()+" | R2 writes: DISCONNECTED | LuckPerms writes: DISCONNECTED");
+        reply(sender,"Official Tebex reads: "+officialDonors.cache().state()+" | Sandbox R2/LuckPerms writes: DISCONNECTED");
         reply(sender,"Real payment notifications: "+(paymentAnnouncements==null?"DISABLED":paymentAnnouncements.status()));
         reply(sender,"Discord: "+(settings.discordEnabled()&&!settings.discordUrl().isBlank()?"DEDICATED TEST WEBHOOK ENABLED":"DISABLED")+" | virtual clock is paused between test actions.");
     }

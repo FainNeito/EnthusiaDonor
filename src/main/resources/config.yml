@@ -8,6 +8,28 @@ glorious:
   live-enabled: false
   minimum-monthly-donation: "30.00"
 
+# Optional missed-expiry reconciliation. Enable on ONE Paper backend only.
+# Separate from sandbox simulations; disabled/audit by default. Restart to activate.
+# Requires reviewed configuration and real audit/isolated enforcement acceptance.
+entitlements:
+  enabled: false
+  mode: audit # audit | enforce
+  delivery-server-id: 0 # Explicit ID from Tebex /information; Enthusia is 2147009.
+  devotee-package-ids: [] # All Devotee subscription package IDs; store's current ID is 7053397.
+  check-interval-minutes: 15
+  confirmation-minutes: 60 # At least two successful checks; minimum 15 minutes.
+  reconcile-founder-variant: false # Explicitly include direct devotee-founder memberships.
+  allow-direct-removal-from-protected-groups: false # Override built-in group holds only; explicitly protected groups remain held.
+  timeout-seconds: 10
+  max-users: 100
+  max-history-per-user: 100
+  protected-groups: [founder, avid-founder, devotee-founder, media, glorious]
+  protected-uuids: [] # Additional permanent/manual exceptions, using Minecraft UUIDs.
+  # Independently verified Minecraft UUID -> ALL known Tebex customer IDs.
+  # Required when store IDs differ from Mojang UUIDs (this store uses offline IDs).
+  # Never infer these bindings from current usernames alone. Unbound users are held.
+  verified-customers: {}
+
 # Real Tebex notifications, separate from testing.yml previews. Restart after changes.
 # Requires network.mode=publisher and a matching enabled relay for network chat.
 # First complete sync establishes history; only subsequent new payments announce.
@@ -16,7 +38,13 @@ notifications:
   initialize-schema: false # Provision notify tables, or enable once with publisher schema privileges
   chat-enabled: true
   show-amounts: false
-  store-url: ''
+  store-url: 'https://store.enthusia.info' # Public store link in donation announcements
+  # Experimental: enable only after MariaDB and webhook end-to-end acceptance.
+  tebex-webhook:
+    enabled: false
+    port: 0 # Loopback-only, set an explicit port and configure a trusted HTTPS reverse proxy.
+    secret: '' # Private Tebex webhook signing secret; never commit a real secret.
+    wait-seconds: 120 # Enrichment window; late webhook events cannot change sent messages.
   discord:
     enabled: true
     channel-label: smp-chatter # Documentation only; the webhook determines the actual channel
@@ -104,3 +132,14 @@ privacy:
 testing:
   fake-data-enabled: false
   fake-player-count: 12
+
+# Generate source assets only. NEVER reloads/generates/uploads/sends the pack.
+# Enable on ONE backend. Announce a maintenance window before manual Nexo publication.
+head-emojis:
+  enabled: false
+  permission-server: test # Must match this backend's LuckPerms server context.
+  batch-size: 5
+  timeout-seconds: 3
+  # Exact independently verified Tebex payment UUID -> current Minecraft UUID.
+  # Mismatches without a mapping remain pending; names alone never grant permission.
+  verified-players: {}

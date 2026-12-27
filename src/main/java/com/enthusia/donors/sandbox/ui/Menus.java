@@ -160,7 +160,7 @@ public final class Menus implements Listener {
         button(h,46,Material.BOOK,"Donor Directory",NamedTextColor.AQUA,() -> directory(p,0));
         button(h,47,Material.GOLDEN_HELMET,"Glorious Hall",NamedTextColor.GOLD,() -> awards(p,null,0),"Finish a month at #1 to earn Glorious permanently.","Monthly minimum: "+runtime.officialConfig().get().currencySymbol()+runtime.officialConfig().glorious().minimumAmount(),"Previous winners never lose their award.");
         button(h,48,Material.COMPASS,"Sandbox Clock",NamedTextColor.GRAY,() -> leaderboard(p,monthly,page),"Month: "+view.month(),"Virtual time: "+date(view.now()),"Page "+(page+1)+" / "+(max+1),"These test ranks never affect official Tebex displays.");
-        button(h,50,Material.EMERALD,"Visit the Store",NamedTextColor.GREEN,() -> runtime.storeLink(p),"Sends a clickable link; does not create a purchase.");
+        button(h,50,Material.EMERALD,"Visit the Store",NamedTextColor.GREEN,() -> runtime.storeLink(p,true),"Sends a clickable link; does not create a purchase.");
         if(p.hasPermission("enthusiadonors.test"))button(h,51,Material.REDSTONE,"Testing Controls",NamedTextColor.RED,() -> testing(p));
         if(page<max)button(h,53,Material.ARROW,"Next",NamedTextColor.YELLOW,() -> leaderboard(p,monthly,page+1));
         show(p,h);

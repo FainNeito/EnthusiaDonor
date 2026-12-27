@@ -4,7 +4,7 @@ main: com.enthusia.donors.EnthusiaDonorsPlugin
 api-version: '1.21'
 author: Enthusia
 description: Official donor displays, opt-in announcements and opt-in Glorious awards with isolated test controls.
-softdepend: [PlaceholderAPI, LuckPerms]
+softdepend: [PlaceholderAPI, LuckPerms, Nexo]
 libraries:
   - org.mariadb.jdbc:mariadb-java-client:3.4.1
   - org.xerial:sqlite-jdbc:3.49.1.0
