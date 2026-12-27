@@ -31,6 +31,7 @@ public final class LuckPermsGloriousGrant {
             if(!user.data().add(node).wasSuccessful()) return Result.HELD;
             if(stopped.getAsBoolean() || !validLease.getAsBoolean()) return Result.UNCERTAIN;
             api.getUserManager().saveUser(user).get(30,TimeUnit.SECONDS);
+            if (stopped.getAsBoolean() || !validLease.getAsBoolean()) return Result.UNCERTAIN;
             // A message failure after a successful save is not proof that the store failed.
             try { api.getMessagingService().ifPresent(service->service.pushUserUpdate(user)); } catch(RuntimeException ignored) { }
             return Result.SAVED;

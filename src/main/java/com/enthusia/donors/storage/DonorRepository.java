@@ -17,6 +17,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.function.Function;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -169,7 +171,7 @@ public final class DonorRepository {
 
         List<MutableDonor> monthlyRanked = donorList.stream()
                 .filter(d -> d.monthlyTotal.compareTo(BigDecimal.ZERO) > 0)
-                .sorted((a, b) -> b.monthlyTotal.compareTo(a.monthlyTotal))
+                .sorted(monthlyOrder(d -> d.monthlyTotal, d -> d.alltimeTotal, d -> d.uuid))
                 .toList();
         for (int i = 0; i < monthlyRanked.size(); i++) {
             monthlyRanked.get(i).monthlyRank = i + 1;
@@ -180,6 +182,14 @@ public final class DonorRepository {
                 .toList();
         replaceTotals(result);
         return result;
+    }
+
+    /** Same ordering for the displayed board and the permanent month-end award. */
+    public static <T> Comparator<T> monthlyOrder(Function<T, BigDecimal> monthly,
+                                                  Function<T, BigDecimal> lifetime, Function<T, UUID> account) {
+        return Comparator.comparing(monthly, Comparator.reverseOrder())
+                .thenComparing(lifetime, Comparator.reverseOrder())
+                .thenComparing(account);
     }
 
     public static boolean isCountable(

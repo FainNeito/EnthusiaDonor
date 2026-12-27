@@ -1,5 +1,6 @@
 import com.enthusia.donors.glorious.*;
 import java.sql.*;
+import com.enthusia.donors.infrastructure.glorious.PublisherAwardJournal;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -36,10 +37,24 @@ public final class MariaDbLeaseLossProbe {
 
             try(Connection c=open();Statement s=c.createStatement()) {s.executeUpdate("UPDATE enthusiadonors_test_projection SET owner_token='owner',lease_epoch=3 WHERE source_id='fixture'");}
             entered=new CountDownLatch(1);resume=new CountDownLatch(1);final var checked=entered;final var continueWrite=resume;
-            Future<?> ambiguous=pool.submit(()->{try {journal.guardedGrant("owner",3,UUID.randomUUID(),(id,valid)->{check(valid.getAsBoolean(),"lease check failed");checked.countDown();await(continueWrite);external.incrementAndGet();return AwardCoordinator.GrantResult.SAVED;});throw new AssertionError("lost DB transaction unexpectedly committed");}catch(SQLException expected) { }});
+            var month=YearMonth.of(2020,1);
+            var account=UUID.randomUUID();
+            var winner=new MonthlyWinner.Decision(MonthlyWinner.Status.WINNER,account,new java.math.BigDecimal("30"));
+            try(Connection c=open();Statement s=c.createStatement()) {
+                s.executeUpdate("INSERT INTO enthusiadonors_glorious_control VALUES('fixture',1577836800000,'Z')");
+            }
+            var decision=journal.decide("owner",3,ZoneOffset.UTC,AwardDecision.winner(month,account));
+            check(journal.transition("owner",3,month,AwardDecision.State.READY,AwardDecision.State.GRANTING),"claim failed");
+            Future<?> ambiguous=pool.submit(()->{try {journal.guardedGrant("owner",3,account,(id,valid)->{check(valid.getAsBoolean(),"lease check failed");checked.countDown();await(continueWrite);external.incrementAndGet();return AwardCoordinator.GrantResult.SAVED;});throw new AssertionError("lost DB transaction unexpectedly committed");}catch(SQLException expected) { }});
             check(entered.await(10,TimeUnit.SECONDS),"prewrite barrier timeout");killed=connId.get();
             try(Connection c=open();Statement s=c.createStatement()) {s.execute("KILL CONNECTION "+killed);s.executeUpdate("UPDATE enthusiadonors_test_projection SET owner_token='new',lease_epoch=4 WHERE source_id='fixture'");}
+            var successor=new AwardCoordinator(new PublisherAwardJournal(journal,"new",4,ZoneOffset.UTC),
+                    id->{external.incrementAndGet();return AwardCoordinator.GrantResult.SAVED;});
+            check(successor.process(month,winner)==AwardCoordinator.Result.UNCERTAIN,"takeover replayed in-flight award");
             resume.countDown();ambiguous.get(15,TimeUnit.SECONDS);check(external.get()==1,"fixture failed to demonstrate delayed external write");
+            check(successor.process(month,winner)==AwardCoordinator.Result.UNCERTAIN,"takeover replayed delayed save");
+            check(external.get()==1 && journal.findDecision("new",4,month).orElseThrow().winner().equals(account),"winner changed or repeated");
+            System.out.println("PASS: durable claim prevents second grant across takeover before and after delayed save");
             System.out.println("OBSERVED: external write can complete after database disconnect and takeover; DB failure is reported, so it cannot be claimed atomic");
         } finally {pool.shutdownNow();}
     }

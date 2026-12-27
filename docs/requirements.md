@@ -28,10 +28,10 @@ The test.6 JAR shows raw `%enthusiadonors_*%` tokens on donor and kill/death hol
 - When an authorized reviewer verifies durable direct membership for an interrupted or uncertain grant, the system shall record the evidence and mark the award complete without changing a rank.
 - While a grant is in progress, the publisher shall hold the database lease row lock and revalidate the lease after loading the user and before saving the membership.
 - The monthly #1 donor must contribute at least the configured `glorious.minimum-monthly-donation` during that calendar month to earn Glorious. Default: $30.00; equality qualifies.
-- Sum qualifying payments credited to the payer within the existing timezone/month window. Previous months, refunds, chargebacks, and zero-dollar payments do not satisfy the minimum.
+- Use the official leaderboard Minecraft UUID, including gifts as the board counts them. Sum only that month. Break ties by lifetime through close and then ascending UUID. No buyer verification is required.
 - If the leader falls below the minimum, close the month without an award. Preserve existing permanent awards and separately labelled manual test previews.
 - Reject negative, malformed, sub-cent, or overflowing configuration values. Read this policy from config.yml at startup; restart to apply changes.
-- Apply the rule to both explicit test month closure and virtual-clock advancement. Official Tebex month finalization remains pending and must use this same policy when connected.
+- Apply the rule to both explicit test month closure and virtual-clock advancement. The opt-in live publisher enforces a $30.00 floor after calendar close.
 
 ## Publisher schema privileges
 

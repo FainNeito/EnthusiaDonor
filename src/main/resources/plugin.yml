@@ -27,7 +27,7 @@ permissions:
     description: Simulate and manage isolated test donations. Never grant to normal players.
     default: op
   enthusiadonors.glorious.review:
-    description: Review independently verified Glorious payment payers.
+    description: Inspect Glorious decisions and confirm uncertain saves.
     default: op
   enthusiadonors.admin:
     default: op

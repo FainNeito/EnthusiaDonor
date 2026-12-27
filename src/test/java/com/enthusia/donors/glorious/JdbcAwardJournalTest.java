@@ -82,12 +82,12 @@ class JdbcAwardJournalTest {
             assertTrue(r.next());assertEquals(reviewer.toString(),r.getString(1));assertEquals(evidence,r.getString(2));assertTrue(r.getLong(3)>0);assertFalse(r.next());
         }
     }
-    @Test void serviceHoldsUnreviewedThenGrantsVerifiedPayerOnce() throws Exception {
+    @Test void serviceGrantsLeaderboardAccountOnceWithoutBuyerReview() throws Exception {
         setup();var month=YearMonth.now(UTC).minusMonths(1);
         var date=month.atDay(2).atStartOfDay(UTC).toInstant();seedActivation(month.atDay(1).atStartOfDay(UTC).toInstant());
         var journal=new JdbcAwardJournal(this::open,JdbcAwardJournal.Dialect.SQLITE,"test");
         var payer=UUID.randomUUID();var recipient=UUID.randomUUID();var reviewer=UUID.randomUUID();String payment="a".repeat(64);
-        int[] grants={0};var service=GloriousAwardService.start(journal,"owner",7,UTC,player->{assertEquals(payer,player);grants[0]++;return AwardCoordinator.GrantResult.SAVED;});
+        int[] grants={0};var service=GloriousAwardService.start(journal,"owner",7,UTC,player->{assertEquals(recipient,player);grants[0]++;return AwardCoordinator.GrantResult.SAVED;});
         var config=new com.enthusia.donors.config.DonorsConfig("test",10,10,3,1000,"tebex_payments_only",false,true,true,true,
                 java.util.Set.of(),java.util.Set.of(),java.util.Set.of(),java.util.Set.of(),UTC,"$",true,10,"None","$0","-",true,false,
                 Path.of("unused"),false,"","","","","","","",false,true,false,12);
@@ -95,23 +95,16 @@ class JdbcAwardJournalTest {
         Instant scan=Instant.now().minusSeconds(1), now=Instant.now();
         var unsettled=new com.enthusia.donors.model.PaymentRecord(payment,recipient,"Recipient",new java.math.BigDecimal("30"),"USD","Pending",date,false,false,java.util.List.of(1),date);
         var unsettledScan=AwardScanFixture.create(scan,scan,java.util.List.of(unsettled));
-        assertEquals(AwardCoordinator.Result.HELD,service.evaluate(month,now,unsettledScan,config,java.util.Set.of(),new java.math.BigDecimal("30")).result());
+        assertEquals(AwardCoordinator.Result.HELD,service.evaluate(month,now,unsettledScan,config,java.util.Set.of(),new java.math.BigDecimal("30")));
         assertTrue(journal.findDecision("owner",7,month).isEmpty());
         assertThrows(IllegalArgumentException.class,()->service.evaluate(month,now,AwardScanFixture.fromSource(scan,scan,java.util.List.of(record),"wrong"),config,java.util.Set.of(),new java.math.BigDecimal("30")));
         assertEquals(0,grants[0]);
         var scanEvidence=AwardScanFixture.create(scan,scan,java.util.List.of(record));
-        var held=service.evaluate(month,now,scanEvidence,config,java.util.Set.of(),new java.math.BigDecimal("30"));
-        assertEquals(AwardCoordinator.Result.HELD,held.result());assertEquals(java.util.Set.of(payment),held.unverifiedPayments());assertEquals(0,grants[0]);
-        assertEquals(java.util.Set.of(payment),service.pending(month,now,scanEvidence,config,java.util.Set.of()));
-        assertThrows(IllegalArgumentException.class,()->service.review(month,now,scanEvidence,config,java.util.Set.of(),"c".repeat(64),payer,reviewer,"b".repeat(64)));
-        service.review(month,now,scanEvidence,config,java.util.Set.of(),payment,payer,reviewer,"b".repeat(64));
-        assertTrue(service.pending(month,now,scanEvidence,config,java.util.Set.of()).isEmpty());
         var awarded=service.evaluate(month,now,scanEvidence,config,java.util.Set.of(),new java.math.BigDecimal("30"));
-        assertEquals(AwardCoordinator.Result.AWARDED,awarded.result());assertTrue(awarded.unverifiedPayments().isEmpty());assertEquals(1,grants[0]);
-        assertThrows(IllegalStateException.class,()->service.pending(month,now,scanEvidence,config,java.util.Set.of()));
-        assertEquals(AwardCoordinator.Result.ALREADY_RECORDED,service.evaluate(month,now,scanEvidence,config,java.util.Set.of(),new java.math.BigDecimal("30")).result());
+        assertEquals(AwardCoordinator.Result.AWARDED,awarded);assertEquals(1,grants[0]);
+        assertEquals(AwardCoordinator.Result.ALREADY_RECORDED,service.evaluate(month,now,scanEvidence,config,java.util.Set.of(),new java.math.BigDecimal("30")));
         var laterScan=AwardScanFixture.create(scan,scan,java.util.List.of());
-        assertEquals(AwardCoordinator.Result.ALREADY_RECORDED,service.evaluate(month,now,laterScan,config,java.util.Set.of(),new java.math.BigDecimal("30")).result());
+        assertEquals(AwardCoordinator.Result.ALREADY_RECORDED,service.evaluate(month,now,laterScan,config,java.util.Set.of(),new java.math.BigDecimal("30")));
         assertEquals(1,grants[0]);
     }
     @Test void uncertainRecoveryRequiresExactWinnerAndRecordsReviewerWithoutGranting() throws Exception {

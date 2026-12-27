@@ -143,7 +143,6 @@ public final class TestRuntime implements CommandExecutor,TabCompleter,Listener,
     public void help(CommandSender sender){
         for(String line:List.of("/donors | /donors monthly | /donors alltime | /donors profile <name>",
                 "/edonors headcheck <official donor name> | refresh | status | notifications",
-                "/edonors glorious pending <yyyy-mm> [page] | review <yyyy-mm> <payment-hash> <payer-uuid> <evidence-sha256> confirm",
                 "/edonors glorious status <yyyy-mm> | confirm <yyyy-mm> <winner-uuid> <evidence-sha256> rank-verified",
                 "/edonors test menu | target <buyer> <recipient> | status",
                 "/edonors test purchase <player> <avid|devotee> [amount]",
@@ -186,21 +185,11 @@ public final class TestRuntime implements CommandExecutor,TabCompleter,Listener,
     }
     private void gloriousReviewCommand(CommandSender sender,String[] args) {
         if(!sender.hasPermission("enthusiadonors.glorious.review"))throw new IllegalArgumentException("You do not have access to Glorious reviews.");
-        if(args.length<3)throw new IllegalArgumentException("Use glorious pending <yyyy-mm> [page] or glorious review <yyyy-mm> <payment-hash> <payer-uuid> <evidence-sha256> confirm.");
+        if(args.length<3)throw new IllegalArgumentException("Use glorious status <yyyy-mm> or glorious confirm.");
         YearMonth month=YearMonth.parse(args[2]);
         if(args[1].equalsIgnoreCase("status")) {
             if(args.length!=3)throw new IllegalArgumentException("Use glorious status <yyyy-mm>.");
             watch(sender,officialDonors.gloriousStatus(month),decision->reply(sender,decision.map(d->"Glorious "+month+": "+d.state()+"; winner UUID: "+(d.winner()==null?"none":d.winner())).orElse("No Glorious decision recorded for "+month+".")));return;
-        }
-        if(args[1].equalsIgnoreCase("pending")) {
-            if(args.length>4)throw new IllegalArgumentException("Use glorious pending <yyyy-mm> [page].");
-            int page=args.length==4?Integer.parseInt(args[3]):1;if(page<1)throw new IllegalArgumentException("Page must be positive.");
-            watch(sender,officialDonors.gloriousPending(month),pending->{
-                var entries=pending.stream().sorted().toList();int pages=Math.max(1,(entries.size()+4)/5);
-                if(page>pages){reply(sender,"Review page is out of range; total pages: "+pages);return;}
-                reply(sender,"Glorious "+month+" pending payer verification: "+entries.size()+" (page "+page+"/"+pages+")");
-                entries.stream().skip((long)(page-1)*5).limit(5).forEach(hash->reply(sender,hash));
-            });return;
         }
         if(args[1].equalsIgnoreCase("confirm")) {
             if(args.length!=6 || !args[5].equalsIgnoreCase("rank-verified"))
@@ -208,11 +197,7 @@ public final class TestRuntime implements CommandExecutor,TabCompleter,Listener,
             UUID reviewer=gloriousReviewer(sender);UUID winner=UUID.fromString(args[3]);
             watch(sender,officialDonors.gloriousConfirm(month,winner,reviewer,args[4]),ignored->reply(sender,"Uncertain award confirmed from your attestation; no rank was changed."));return;
         }
-        if(!args[1].equalsIgnoreCase("review") || args.length!=7 || !args[6].equalsIgnoreCase("confirm"))
-            throw new IllegalArgumentException("Use glorious review <yyyy-mm> <payment-hash> <payer-uuid> <evidence-sha256> confirm.");
-        UUID reviewer=gloriousReviewer(sender);
-        UUID payer=UUID.fromString(args[4]);
-        watch(sender,officialDonors.gloriousReview(month,args[3],payer,reviewer,args[5]),ignored->reply(sender,"Payer review recorded. The publisher will recheck the month on its next refresh."));
+        throw new IllegalArgumentException("Use glorious status or confirm.");
     }
     private static UUID gloriousReviewer(CommandSender sender) {
         if(sender instanceof Player p)return p.getUniqueId();

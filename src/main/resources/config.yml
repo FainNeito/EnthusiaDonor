@@ -4,7 +4,7 @@ runtime:
   mode: legacy # legacy preserves original exports/commands; donor-network explicitly opts into the new adapter.
 
 glorious:
-  # Requires reviewed schema, a publisher lease, LuckPerms and verified payers.
+  # Requires reviewed schema, a publisher lease, LuckPerms and the official monthly leaderboard account.
   live-enabled: false
   minimum-monthly-donation: "30.00"
 

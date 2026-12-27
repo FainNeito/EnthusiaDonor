@@ -179,35 +179,13 @@ public final class OfficialDonorReadService implements AutoCloseable {
                         service.boundary(),()->!closed && shared.ownsLease() && shared.leaseEpoch()==epoch,
                         ()->tebex.fetchVerifiedAwardPayments(current),
                         (month,now,scan)->service.evaluate(month,now,scan,current,gloriousExclusions.get(),
-                                new BigDecimal(config.glorious().minimumAmount())).result(),io,Clock.systemUTC());
+                                new BigDecimal(config.glorious().minimumAmount())),io,Clock.systemUTC());
             }
         } catch(Exception failure) {
             plugin.getLogger().warning("Glorious initialization held: verify shared schema, lease and LuckPerms.");
         }
     }
 
-    public CompletableFuture<Set<String>> gloriousPending(YearMonth month) {
-        var service=gloriousService;var current=config.get();long epoch=gloriousEpoch;
-        if(service==null || closed || shared==null || !shared.ownsLease() || shared.leaseEpoch()!=epoch)
-            return CompletableFuture.failedFuture(new IllegalStateException("Glorious publisher is not ready"));
-        return tebex.fetchVerifiedAwardPayments(current).thenCombine(tebex.resolveExcludedPaymentIdHashes(current),
-                (scan,exclusions)->new GloriousReviewData(scan,exclusions)).thenApplyAsync(data->{
-            try {if(closed || !shared.ownsLease() || shared.leaseEpoch()!=epoch)throw new IllegalStateException("Publisher lease lost");
-                return service.pending(month,Instant.now(),data.scan(),current,data.exclusions());}
-            catch(Exception failure){throw new java.util.concurrent.CompletionException(failure);}
-        },io);
-    }
-    public CompletableFuture<Void> gloriousReview(YearMonth month,String hash,java.util.UUID payer,java.util.UUID reviewer,String evidence) {
-        var service=gloriousService;var current=config.get();long epoch=gloriousEpoch;
-        if(service==null || closed || shared==null || !shared.ownsLease() || shared.leaseEpoch()!=epoch)
-            return CompletableFuture.failedFuture(new IllegalStateException("Glorious publisher is not ready"));
-        return tebex.fetchVerifiedAwardPayments(current).thenCombine(tebex.resolveExcludedPaymentIdHashes(current),
-                (scan,exclusions)->new GloriousReviewData(scan,exclusions)).thenApplyAsync(data->{
-            try {if(closed || !shared.ownsLease() || shared.leaseEpoch()!=epoch)throw new IllegalStateException("Publisher lease lost");
-                service.review(month,Instant.now(),data.scan(),current,data.exclusions(),hash,payer,reviewer,evidence);return null;}
-            catch(Exception failure){throw new java.util.concurrent.CompletionException(failure);}
-        },io);
-    }
     public CompletableFuture<Void> gloriousConfirm(YearMonth month,java.util.UUID winner,java.util.UUID reviewer,String evidence) {
         var service=gloriousService;long epoch=gloriousEpoch;
         if(service==null || closed || shared==null || !shared.ownsLease() || shared.leaseEpoch()!=epoch)
@@ -227,7 +205,6 @@ public final class OfficialDonorReadService implements AutoCloseable {
             catch(Exception failure){throw new java.util.concurrent.CompletionException(failure);}
         },io);
     }
-    private record GloriousReviewData(com.enthusia.donors.tebex.StableAwardScan scan,Set<String> exclusions) { }
 
     static List<DonorEntry> forCurrentMonth(List<DonorEntry> saved, Instant updatedAt, DonorsConfig config) {
         YearMonth savedMonth = YearMonth.from(updatedAt.atZone(config.timezone()));

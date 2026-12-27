@@ -59,4 +59,11 @@ class LuckPermsGloriousGrantTest {
         assertEquals(LuckPermsGloriousGrant.Result.HELD,grant.grant(id,valid::get));
         verify(data,never()).add(any());verify(manager,never()).saveUser(any());
     }
+    @Test void leaseLostDuringSaveIsUncertain() {
+        var valid=new java.util.concurrent.atomic.AtomicBoolean(true);
+        when(manager.saveUser(user)).thenAnswer(invocation->{valid.set(false);return CompletableFuture.completedFuture(null);});
+        assertEquals(LuckPermsGloriousGrant.Result.UNCERTAIN,grant.grant(id,valid::get));
+        verify(manager).saveUser(user);
+        verify(api,never()).getMessagingService();
+    }
 }

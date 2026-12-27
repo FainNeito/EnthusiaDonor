@@ -447,3 +447,11 @@ Prior native Paper/LuckPerms and MariaDB probes predate these final changes.
 - Apply the same snapshot to the monthly and all-time boards, public directory, profiles, and donor placeholders. Ambiguous name-only profile lookups must not pick a different donor; UUID lookup stays available.
 
 Verification: Maven verify passed (255 passed, one skipped). Synthetic fixtures prove same-UUID rename, preservation across payment refreshes, stale observations, reused names, malformed profiles and UUID mismatches. No server activation or live payment/name lookup was exercised.
+
+## December 27 2026 automatic monthly Glorious
+
+- Reconciled draft fd1f83a with main b4a6938. The official monthly Minecraft account supersedes the earlier payer-review plan. See docs/glorious-live.md.
+- Red before implementation. JdbcAwardJournalTest expected AWARDED at $30 without review and got HELD. The publisher stopped on an earlier hold, rescanned completed months and reported SAVED after lease loss.
+- Green with offline Maven clean verify and a disposable MariaDB 11.4.5 on loopback. 381 tests passed, zero failed or skipped. The SQLite leaderboard and award winner agreed on split payments, exclusions and a lifetime tie. LuckPerms was mocked.
+- MariaDbLeaseLossProbe verified pre-write rejection and no replay by a successor before or after the delayed external write. A database lock cannot cancel an already initiated external save. Inspect durable membership before confirming an ambiguous award.
+- Review covered immutable source/month claims, exact UUID targeting, date boundaries, configuration defaults and preservation of other ranks. No live payments, permission changes, server changes or restarts. Isolated Paper/LuckPerms and store mapping checks remain before activation.

@@ -15,12 +15,12 @@ class GloriousPublisherCycleTest {
     private static final Instant NOW=Instant.parse("2027-01-03T00:00:00Z");
     private static final ActivationBoundary BOUNDARY=new ActivationBoundary(Instant.parse("2026-11-15T00:00:00Z"),UTC);
     private static StableAwardScan scan(){return AwardScanFixture.create(NOW.minusSeconds(1),NOW,List.of());}
-    @Test void processesOnlyClosedMonthsAfterActivationAndStopsOnHold() {
+    @Test void processesOnlyClosedMonthsAfterActivationIndependently() {
         var months=new ArrayList<YearMonth>();
         var cycle=new GloriousPublisherCycle(BOUNDARY,()->true,()->CompletableFuture.completedFuture(scan()),
                 (month,now,evidence)->{months.add(month);return AwardCoordinator.Result.HELD;},Runnable::run,Clock.fixed(NOW,UTC));
         assertEquals(GloriousPublisherCycle.Result.HELD,cycle.tick().join());
-        assertEquals(List.of(YearMonth.of(2026,11)),months);
+        assertEquals(List.of(YearMonth.of(2026,11),YearMonth.of(2026,12)),months);
     }
     @Test void inFlightAndLeaseLossPreventDuplicateOrStaleEvaluation() {
         var alive=new AtomicBoolean(true);var pending=new CompletableFuture<StableAwardScan>();var calls=new AtomicInteger();
@@ -43,5 +43,7 @@ class GloriousPublisherCycleTest {
                 (month,now,evidence)->{evaluations.incrementAndGet();return AwardCoordinator.Result.NO_WINNER;},Runnable::run,Clock.fixed(NOW,UTC));
         assertThrows(CompletionException.class,()->cycle.tick().join());assertEquals(0,evaluations.get());
         assertEquals(GloriousPublisherCycle.Result.COMPLETE,cycle.tick().join());assertEquals(2,evaluations.get());
+        assertEquals(GloriousPublisherCycle.Result.WAITING,cycle.tick().join());
+        assertEquals(2,scans.get());
     }
 }
