@@ -55,7 +55,18 @@ public final class MariaDbLeaseLossProbe {
             check(successor.process(month,winner)==AwardCoordinator.Result.UNCERTAIN,"takeover replayed delayed save");
             check(external.get()==1 && journal.findDecision("new",4,month).orElseThrow().winner().equals(account),"winner changed or repeated");
             System.out.println("PASS: durable claim prevents second grant across takeover before and after delayed save");
-            System.out.println("OBSERVED: external write can complete after database disconnect and takeover; DB failure is reported, so it cannot be claimed atomic");
+            var claim=journal.findDecision("new",4,month).orElseThrow();
+            try {
+                journal.acknowledgeStoredMembership("owner",3,claim);
+                throw new AssertionError("former publisher acknowledged a save");
+            } catch (SQLException expected) { }
+            var wrong=new AwardDecision(month,UUID.randomUUID(),claim.state());
+            check(!journal.acknowledgeStoredMembership("new",4,wrong),"wrong account accepted");
+            check(journal.acknowledgeStoredMembership("new",4,claim),"save not acknowledged");
+            check(!journal.acknowledgeStoredMembership("new",4,claim),"duplicate acknowledgement");
+            check(successor.process(month,winner)==AwardCoordinator.Result.ALREADY_RECORDED && external.get()==1,
+                    "confirmed save replayed");
+            System.out.println("PASS: successor alone acknowledges the exact delayed claim once without replay");
         } finally {pool.shutdownNow();}
     }
 }

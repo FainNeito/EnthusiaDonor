@@ -13,7 +13,28 @@ public final class LuckPermsGloriousGrant {
     private final BooleanSupplier stopped;
     public LuckPermsGloriousGrant(LuckPerms api, BooleanSupplier stopped) { this.api=api;this.stopped=stopped; }
 
-    /** Invoke after durably recording GRANTING. Any uncertain save remains held for operator review. */
+    /** Query the permissions storage directly. A loaded User may still contain an unsaved node. */
+    public boolean storedMembership(UUID player) {
+        if (player == null || stopped.getAsBoolean() || api.getGroupManager().getGroup("glorious") == null)
+            return false;
+        try {
+            var matcher = api.getNodeMatcherFactory().key("group.glorious");
+            var matches = api.getUserManager().searchAll(matcher).get(30, TimeUnit.SECONDS);
+            var direct = matches.get(player);
+            if (direct == null || direct.size() != 1) return false;
+            Node node = direct.iterator().next();
+            return node instanceof net.luckperms.api.node.types.InheritanceNode
+                    && node.getKey().equals("group.glorious") && node.getValue()
+                    && !node.hasExpiry() && node.getContexts().isEmpty() && !stopped.getAsBoolean();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (Exception unavailable) {
+            return false;
+        }
+    }
+
+    /** Invoke after durably recording GRANTING. Uncertain saves await storage verification. */
     public Result grant(UUID player) {
         return grant(player,()->true);
     }
@@ -25,7 +46,8 @@ public final class LuckPermsGloriousGrant {
         catch(Exception unavailable) { return Result.HELD; }
         if (user == null || !player.equals(user.getUniqueId())) return Result.HELD;
         var nodes=user.data().toCollection().stream().filter(n->n.getKey().equals("group.glorious")).toList();
-        if(nodes.size()==1 && nodes.getFirst().getValue() && !nodes.getFirst().hasExpiry() && nodes.getFirst().getContexts().isEmpty()) return Result.ALREADY_PRESENT;
+        if(nodes.size()==1 && nodes.getFirst().getValue() && !nodes.getFirst().hasExpiry() && nodes.getFirst().getContexts().isEmpty())
+            return storedMembership(player) ? Result.ALREADY_PRESENT : Result.UNCERTAIN;
         if(!nodes.isEmpty() || stopped.getAsBoolean() || !validLease.getAsBoolean()) return Result.HELD;
         Node node=api.getNodeBuilderRegistry().forInheritance().group("glorious").build();
         try {

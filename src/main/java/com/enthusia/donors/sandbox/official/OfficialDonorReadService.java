@@ -48,13 +48,16 @@ public final class OfficialDonorReadService implements AutoCloseable {
     private volatile java.util.function.BiFunction<java.util.UUID,java.util.function.BooleanSupplier,com.enthusia.donors.glorious.AwardCoordinator.GrantResult> gloriousGrant;
     private volatile com.enthusia.donors.infrastructure.glorious.GloriousPublisherCycle gloriousCycle;
     private volatile com.enthusia.donors.infrastructure.glorious.GloriousAwardService gloriousService;
+    private java.util.function.Predicate<java.util.UUID> storedGloriousMembership;
     private volatile long gloriousEpoch;
     private final AtomicReference<Set<String>> gloriousExclusions=new AtomicReference<>(Set.of());
     private com.enthusia.donors.sandbox.official.notifications.PaymentAnnouncements announcements;
     public void announcements(com.enthusia.donors.sandbox.official.notifications.PaymentAnnouncements value) {announcements=value;}
-    public void enableGlorious(java.util.function.BiFunction<java.util.UUID,java.util.function.BooleanSupplier,com.enthusia.donors.glorious.AwardCoordinator.GrantResult> grant) {
+    public void enableGlorious(java.util.function.BiFunction<java.util.UUID,java.util.function.BooleanSupplier,com.enthusia.donors.glorious.AwardCoordinator.GrantResult> grant,
+                               java.util.function.Predicate<java.util.UUID> storedMembership) {
         if(shared==null || config.network().mode()!=NetworkSettings.Mode.PUBLISHER)
             throw new IllegalStateException("Glorious requires a shared publisher");
+        storedGloriousMembership = java.util.Objects.requireNonNull(storedMembership);
         gloriousGrant=java.util.Objects.requireNonNull(grant);
     }
 
@@ -172,7 +175,7 @@ public final class OfficialDonorReadService implements AutoCloseable {
                     if(closed || !shared.ownsLease() || shared.leaseEpoch()!=epoch)
                         return com.enthusia.donors.glorious.AwardCoordinator.GrantResult.HELD;
                     return gloriousGrant.apply(player,validLease);
-                });
+                }, storedGloriousMembership);
                 gloriousService=service;
                 gloriousEpoch=epoch;
                 gloriousCycle=new com.enthusia.donors.infrastructure.glorious.GloriousPublisherCycle(

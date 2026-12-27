@@ -24,7 +24,7 @@ effect. The status and uncertain-save confirmation commands cannot change the wi
    global membership counts as fulfilled. Conflicting temporary or contextual nodes
    require investigation. No runner-up is awarded.
 5. Cache finished months only for the current publisher cycle. On takeover, read
-   durable decisions before attempting any grant. Ambiguous saves require review.
+   durable decisions before attempting any grant. Check unresolved saves against LuckPerms storage.
 
 ## Rollout and recovery
 
@@ -37,29 +37,36 @@ Do not enable while any legacy draft decision or in-flight save is unresolved.
 `glorious.live-enabled` defaults to false. Before activation, provision and
 review the four InnoDB tables in `glorious-schema.sql`, verify backup and
 permissions, and perform separate Paper/LuckPerms and MariaDB concurrency tests.
-For an `UNCERTAIN` or interrupted `GRANTING` state, `/edonors glorious status <yyyy-mm>` shows the recorded
-winner UUID. An authorized reviewer must independently verify that exact player
-already has permanent direct global Glorious membership in durable LuckPerms
-storage, retain evidence, and then use `/edonors glorious confirm <yyyy-mm>
-<winner-uuid> <evidence-sha256> rank-verified`. This is a human attestation; it
-does not inspect LuckPerms or change any rank. The confirmation and reviewer
-are recorded atomically with the decision. If membership is absent or the state
-is ambiguous, leave the decision held for investigation. No automatic retry is
-performed after an uncertain permission save. Two matching scans detect some
-changes but cannot guarantee a transactionally consistent Tebex snapshot.
+For an `UNCERTAIN` or interrupted `GRANTING` decision, check
+`/edonors glorious status <yyyy-mm>` for the recorded winner UUID. On the next
+eligible refresh with a stable scan, the publisher searches LuckPerms storage
+for direct `group.glorious` nodes. It requires exactly one positive, permanent,
+context-free inheritance node for that UUID. A loaded user's cached membership
+alone is insufficient. The publisher rechecks its lease and matches the source,
+month, UUID and original state in the update to `AWARDED`. Recovery never adds
+a node or calls save again.
 
-## Database disconnect fault evidence — 2026-11-01
+If storage is unavailable, absent or conflicting, investigate before intervening.
+Check the shared permissions store and allow outstanding saves to settle. Leave
+unproven membership on hold. For manual recovery only, independently verify the
+exact permanent global membership, retain evidence and use
+`/edonors glorious confirm <yyyy-mm> <winner-uuid> <evidence-sha256> rank-verified`.
+The command records the reviewer and decision together. It relies on human
+attestation and makes no rank change.
 
-A disposable MariaDB 11.8.3 fixture killed the lease transaction and allowed a
-new owner to take over. When the disconnect occurred before the final lease check,
-the synthetic external write was prevented. When it occurred immediately after
-that check, the synthetic write completed after takeover and the database
-transaction failed. The row lock therefore cannot fence an in-flight LuckPerms
-save after a connection loss. Treat this as an unresolved activation blocker;
-the test did not use a real LuckPerms instance or live data. Fixture source:
-`src/test/fixtures/MariaDbLeaseLossProbe.java`. The official Tebex example shows
-package entries with numeric IDs, but does not prove every real store payment has
-nonempty package metadata: https://docs.tebex.io/plugin/endpoints/payments.
+## Disconnect behavior and rollout limits
+
+A connection loss can still allow a previously submitted LuckPerms save to
+finish after takeover. The two stores cannot commit atomically. Recovery checks
+the resulting membership and prevents replay of the monthly grant. It cannot
+prove which writer created the node. All publishers must share authoritative
+LuckPerms storage. Verify storage search behavior and cross-server visibility
+on the intended backend before activation. See `src/test/fixtures/MariaDbLeaseLossProbe.java`
+and the isolated storage results in verification.md.
+
+Two matching scans cannot guarantee a transactionally consistent Tebex snapshot.
+Verify real store package metadata separately from the
+[Tebex payment examples](https://docs.tebex.io/plugin/endpoints/payments).
 
 ## Award identity and late corrections
 

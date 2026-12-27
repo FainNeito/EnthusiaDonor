@@ -33,6 +33,10 @@ class LuckPermsGloriousGrantTest {
         var registry=mock(NodeBuilderRegistry.class);var builder=mock(InheritanceNode.Builder.class);
         when(api.getNodeBuilderRegistry()).thenReturn(registry);when(registry.forInheritance()).thenReturn(builder);
         when(builder.group("glorious")).thenReturn(builder);when(builder.build()).thenReturn((InheritanceNode)glorious);
+        var factory = mock(net.luckperms.api.node.matcher.NodeMatcherFactory.class);
+        when(api.getNodeMatcherFactory()).thenReturn(factory);
+        when(factory.key("group.glorious")).thenReturn(mock(net.luckperms.api.node.matcher.NodeMatcher.class));
+        when(manager.searchAll(any())).thenReturn(CompletableFuture.completedFuture(Map.of(id, List.of(glorious))));
         grant=new LuckPermsGloriousGrant(api,()->false);
     }
     @Test void addsPermanentGroupWithoutRemovingOtherRanks() {
@@ -71,6 +75,30 @@ class LuckPermsGloriousGrantTest {
         when(user.getUniqueId()).thenReturn(UUID.randomUUID());
         assertEquals(LuckPermsGloriousGrant.Result.HELD, grant.grant(id));
         verify(data, never()).add(any());
+        verify(manager, never()).saveUser(any());
+    }
+
+    @Test void storageMustConfirmTheExactPermanentDirectGrant() {
+        assertTrue(grant.storedMembership(id));
+        assertFalse(grant.storedMembership(UUID.randomUUID()));
+        when(glorious.hasExpiry()).thenReturn(true);
+        assertFalse(grant.storedMembership(id));
+        when(glorious.hasExpiry()).thenReturn(false);
+        when(glorious.getContexts().isEmpty()).thenReturn(false);
+        assertFalse(grant.storedMembership(id));
+        when(glorious.getContexts().isEmpty()).thenReturn(true);
+        when(glorious.getValue()).thenReturn(false);
+        assertFalse(grant.storedMembership(id));
+        when(manager.searchAll(any())).thenReturn(CompletableFuture.failedFuture(new IllegalStateException()));
+        assertFalse(grant.storedMembership(id));
+        verify(manager, never()).loadUser(any());
+        verify(manager, never()).saveUser(any());
+    }
+
+    @Test void cachedMembershipAloneCannotConfirmAStoredGrant() {
+        nodes.add(glorious);
+        when(manager.searchAll(any())).thenReturn(CompletableFuture.completedFuture(Map.of()));
+        assertEquals(LuckPermsGloriousGrant.Result.UNCERTAIN, grant.grant(id));
         verify(manager, never()).saveUser(any());
     }
 }

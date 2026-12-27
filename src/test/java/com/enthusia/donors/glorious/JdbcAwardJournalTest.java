@@ -177,4 +177,28 @@ class JdbcAwardJournalTest {
         return new com.enthusia.donors.model.PaymentRecord(hash.repeat(64), id, "Recipient",
                 new java.math.BigDecimal(amount), "USD", "Complete", date, false, false, java.util.List.of(1), date);
     }
+
+    @Test void delayedSaveResolvesOnlyForTheClaimedWinnerWithoutAnotherWrite() throws Exception {
+        setup();
+        var month = YearMonth.now(UTC).minusMonths(1);
+        seedActivation(month.atDay(1).atStartOfDay(UTC).toInstant());
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test");
+        var winner = UUID.randomUUID();
+        journal.decide("owner", 7, UTC, AwardDecision.winner(month, winner));
+        assertTrue(journal.transition("owner", 7, month, AwardDecision.State.READY, AwardDecision.State.GRANTING));
+        var stored = new java.util.concurrent.atomic.AtomicReference<UUID>();
+        var service = GloriousAwardService.start(journal, "owner", 7, UTC, id -> fail("replayed grant"),
+                id -> id.equals(stored.get()));
+        var config = org.mockito.Mockito.mock(com.enthusia.donors.config.DonorsConfig.class);
+        org.mockito.Mockito.when(config.timezone()).thenReturn(UTC);
+        org.mockito.Mockito.when(config.tebexApiKey()).thenReturn("test");
+        var now = Instant.now();
+        var scan = AwardScanFixture.create(now, now, java.util.List.of(payment(month, winner, "a", "30")));
+        var minimum = new java.math.BigDecimal("30");
+        assertEquals(AwardCoordinator.Result.UNCERTAIN, service.evaluate(month, now, scan, config, java.util.Set.of(), minimum));
+        stored.set(winner);
+        assertEquals(AwardCoordinator.Result.AWARDED, service.evaluate(month, now, scan, config, java.util.Set.of(), minimum));
+        assertEquals(AwardCoordinator.Result.ALREADY_RECORDED, service.evaluate(month, now, scan, config, java.util.Set.of(), minimum));
+        assertEquals(AwardDecision.State.AWARDED, service.status(month).orElseThrow().state());
+    }
 }

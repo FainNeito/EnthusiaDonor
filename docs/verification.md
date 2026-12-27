@@ -495,3 +495,28 @@ Verification: Maven verify passed (255 passed, one skipped). Synthetic fixtures 
 - GitHub's Java 21 and Java 25 checks passed on code commit 2ee80a9. The live
   award flag remains off by default. Store-side mapping and activation are
   outside this draft verification.
+
+## PR 6 — delayed LuckPerms save recovery
+
+- Requirement and plan. Preserve the claimed winner across publisher failure.
+  Read durable membership before acknowledging an interrupted save. Recheck
+  ownership and the claim under the journal lock. Never repeat a grant.
+- Red on 789ef57. A cached, unsaved membership counted as present and a
+  delayed durable save remained unresolved. Both regressions failed in
+  `save-red.log`. After the change all 19 focused tests passed in `save-green.log`.
+- Offline clean verify passed 388 tests with zero skips or failures. The
+  Velocity relay build also passed. MariaDB 11.4.5 rejected the disconnected
+  publisher before writing and allowed one simulated in-flight completion
+  after takeover. The former owner, a wrong UUID and duplicate acknowledgement
+  failed. The successor finalized once without another grant.
+- Separate loopback Paper 26.4.1 and LuckPerms 5.5.95 probe with synthetic
+  payments and a disposable donor database. A storage search found the saved
+  winner and rejected an unsaved node on the gift buyer. Resetting the fixture
+  decision to UNCERTAIN and refreshing with a fresh cycle restored AWARDED for
+  November only. One permanent global Glorious node, Founder and the primary
+  group were preserved. See `save-storage-paper.log`, `save-suite.log` and
+  `save-relay.log` under the glorious job outputs.
+- Review. These separate probes cover takeover and storage recovery. They do
+  not simulate a network partition during an actual shared LuckPerms backend
+  save. Validate the intended backend and store mapping before enablement.
+  No production access, deployment or change to the disabled default.

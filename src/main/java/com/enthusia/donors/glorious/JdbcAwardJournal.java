@@ -139,6 +139,24 @@ public final class JdbcAwardJournal {
             return Map.copyOf(values);
         });
     }
+    /** A successor may acknowledge a durable save only for the exact outstanding claim. */
+    public boolean acknowledgeStoredMembership(String token, long epoch, AwardDecision claim) throws SQLException {
+        if (claim.state() != AwardDecision.State.GRANTING && claim.state() != AwardDecision.State.UNCERTAIN)
+            throw new IllegalArgumentException("Expected an unresolved award");
+        return transaction(token, epoch, (connection, now) -> {
+            try (PreparedStatement update = connection.prepareStatement("""
+                    UPDATE enthusiadonors_glorious_awards SET state='AWARDED'
+                    WHERE source_id=? AND month_key=? AND winner_uuid=? AND state=?
+                    """)) {
+                update.setString(1, source);
+                update.setString(2, claim.month().toString());
+                update.setString(3, claim.winner().toString());
+                update.setString(4, claim.state().name());
+                return update.executeUpdate() == 1;
+            }
+        });
+    }
+
     /** Record a human attestation that an interrupted or uncertain winner already has the rank. */
     public boolean confirmUncertain(String token,long epoch,YearMonth month,UUID winner,UUID reviewer,String evidenceDigest) throws SQLException {
         Objects.requireNonNull(month);Objects.requireNonNull(winner);Objects.requireNonNull(reviewer);
