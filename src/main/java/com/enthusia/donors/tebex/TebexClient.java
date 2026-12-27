@@ -77,7 +77,7 @@ public final class TebexClient {
     }
     private CompletableFuture<List<PaymentRecord>> fetchAwardPage(HttpClient client,DonorsConfig config,int page,AwardScan scan) {
         if(page>config.maxPages())return CompletableFuture.failedFuture(new TebexException("Award history exceeds max-pages"));
-        URI uri=URI.create(PAYMENTS_URI+"?paged=1&page="+page);
+        URI uri=URI.create(paymentsUri+"?paged=1&page="+page);
         HttpRequest request=HttpRequest.newBuilder(uri).timeout(java.time.Duration.ofSeconds(config.timeoutSeconds()))
                 .header("Accept","application/json").header("User-Agent","EnthusiaDonors/1.0")
                 .header("X-Tebex-Secret",config.tebexApiKey()).GET().build();
