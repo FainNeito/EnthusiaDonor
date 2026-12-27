@@ -21,6 +21,7 @@ public final class LeaderboardAward {
         Instant end = month.plusMonths(1).atDay(1).atStartOfDay(config.timezone()).toInstant();
         Map<UUID, BigDecimal> monthly = new HashMap<>();
         Map<UUID, BigDecimal> lifetime = new HashMap<>();
+        Set<UUID> unsupportedLifetime = new HashSet<>();
         Set<String> seen = new HashSet<>();
         for (PaymentRecord p : payments) {
             if (p.createdAt() == null || p.paymentIdHash() == null || p.paymentIdHash().isBlank()
@@ -31,14 +32,24 @@ public final class LeaderboardAward {
                     || (inMonth && p.status().trim().equalsIgnoreCase("pending"))) return MonthlyWinner.Decision.hold();
             if (!DonorRepository.isCountable(p.amount(), p.status(), p.refundedOrChargeback(), p.manualPayment(),
                     new HashSet<>(p.packageIds()), p.paymentIdHash(), exclusions, config)) continue;
-            if (p.playerUuid() == null || !"USD".equalsIgnoreCase(p.currency()) || p.amount().signum() < 0
+            if (p.playerUuid() == null || p.amount().signum() < 0
                     || p.amount().stripTrailingZeros().scale() > 2) return MonthlyWinner.Decision.hold();
+            if (!"USD".equalsIgnoreCase(p.currency())) {
+                if (inMonth || p.currency() == null || p.currency().isBlank()) return MonthlyWinner.Decision.hold();
+                unsupportedLifetime.add(p.playerUuid());
+                continue;
+            }
             lifetime.merge(p.playerUuid(), p.amount(), BigDecimal::add);
             if (inMonth) monthly.merge(p.playerUuid(), p.amount(), BigDecimal::add);
         }
-        UUID top = monthly.keySet().stream()
-                .min(DonorRepository.<UUID>monthlyOrder(monthly::get, lifetime::get, id -> id)).orElse(null);
-        if (top == null || monthly.get(top).compareTo(minimum) < 0) return MonthlyWinner.Decision.none();
+        // Lifetime totals only matter for accounts tied at the qualifying monthly maximum.
+        BigDecimal highest = monthly.values().stream().max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+        if (highest.compareTo(minimum) < 0) return MonthlyWinner.Decision.none();
+        var leaders = monthly.keySet().stream().filter(id -> monthly.get(id).compareTo(highest) == 0).toList();
+        if (leaders.size() > 1 && leaders.stream().anyMatch(unsupportedLifetime::contains))
+            return MonthlyWinner.Decision.hold();
+        UUID top = leaders.stream()
+                .min(DonorRepository.<UUID>monthlyOrder(monthly::get, lifetime::get, id -> id)).orElseThrow();
         return new MonthlyWinner.Decision(MonthlyWinner.Status.WINNER, top, monthly.get(top));
     }
 }

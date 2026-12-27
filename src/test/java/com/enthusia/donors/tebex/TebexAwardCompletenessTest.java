@@ -25,6 +25,19 @@ class TebexAwardCompletenessTest {
         assertTrue(client.parsePayments(page(missing)).payments().isEmpty());
         assertThrows(TebexClient.TebexException.class,()->client.parseAwardPayments(page(missing)));
     }
+    @Test void declinedPaymentsRemainInScanButCannotContributeToTheLeaderboard() {
+        var rows = client.parseAwardPayments(page(COMPLETE.replace("Complete", "Declined"))).payments();
+        assertEquals(1, rows.size());
+        var row = rows.getFirst();
+        assertEquals("Declined", row.status());
+        var config = mock(com.enthusia.donors.config.DonorsConfig.class);
+        when(config.timezone()).thenReturn(java.time.ZoneOffset.UTC);
+        when(config.countRefundedPayments()).thenReturn(true);
+        when(config.countChargebackPayments()).thenReturn(true);
+        var decision = com.enthusia.donors.glorious.LeaderboardAward.decide(
+                java.time.YearMonth.of(2026, 10), rows, config, java.util.Set.of(), new java.math.BigDecimal("30"));
+        assertEquals(com.enthusia.donors.glorious.MonthlyWinner.Status.NO_WINNER, decision.status());
+    }
     @Test void unknownStatusAndMissingCurrencyAreHeld() {
         assertThrows(TebexClient.TebexException.class,()->client.parseAwardPayments(page(COMPLETE.replace("Complete","Mystery"))));
         assertThrows(TebexClient.TebexException.class,()->client.parseAwardPayments(page(COMPLETE.replace("\"currency\":{\"iso_4217\":\"USD\"},",""))));

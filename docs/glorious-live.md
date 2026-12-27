@@ -16,7 +16,11 @@ effect. The status and uncertain-save confirmation commands cannot change the wi
    then order by month total descending, lifetime through close descending and
    Java UUID order ascending. The last key makes otherwise identical totals stable.
 3. A pending payment in the month, missing required scan data, duplicate payment,
-   unsupported counted currency or sub-cent amount holds the decision. A closed
+   unknown status or counted sub-cent amount holds the decision. Declined
+   payments stay in both scans and never add credit. Any counted non-USD payment
+   in the award month holds the decision. Earlier non-USD payments require a
+   hold only when a qualifying first-place tie needs lifetime totals for an
+   affected account. No currency conversion is attempted. A closed
    month below the minimum records no winner. Held months remain independent.
 4. Durably claim the source and month before saving the winner’s permanent direct
    group. Preserve all other memberships and the primary group. An existing permanent

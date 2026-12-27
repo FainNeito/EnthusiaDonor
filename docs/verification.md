@@ -627,3 +627,28 @@ ranks. Each run used a new database and synthetic UUID.
   establish reviewer approval only. They neither prove account control by
   themselves nor protect the entire journal from a privileged database writer.
   No real key, link, support request, permissions change, deployment or restart.
+
+## December 27, 2026 — read-only payment feed rehearsal
+
+- Goal. Reproduce the current official monthly standings with the publisher's
+  filters and verify the provisional decision without invoking a grant.
+- Red. The strict parser rejected Declined. After accepting that known status,
+  older non-USD payments still held an uncontested USD leader. Synthetic
+  regressions reproduced both failures in feed-red.log and feed-rank-red.log.
+- Changes. Retain declined rows for completeness without giving them credit.
+  Determine the qualifying monthly leaders before consulting lifetime amounts.
+  Hold for foreign currency in the month or in a tied leader's required history.
+  Unknown statuses and missing metadata still fail closed.
+- Green. All 14 focused tests passed. Offline clean verify passed 403 tests
+  with zero skips against a disposable MariaDB instance. Lease disconnect
+  recovery and the relay build passed (feed-suite.log and feed-relay.log).
+- Read-only check at 08:41 UTC. The draft client resolved all configured
+  exclusions and found each in the feed. Two complete matching scans passed.
+  The first two store UUIDs and amounts matched the SMP placeholders from
+  the 08:32 UTC refresh. The provisional decision matched first place.
+  This was a comparison of standings, not a proof of ownership, individual
+  gift delivery or a post-close result. No payment bodies or secrets in the
+  evidence. No server change, activation, claim or live rank write.
+- Isolated signed-link rehearsal passed on Paper with LuckPerms and MariaDB.
+  The mapped account received one simulated award, storage recovery passed
+  and no earlier month was awarded (feed-signed.log).

@@ -43,6 +43,21 @@ class LeaderboardAwardTest {
         assertEquals(MonthlyWinner.Status.NO_WINNER,decide(List.of(payment("a",A,"29.99",START),
                 payment("b",A,"100",END),payment("c",B,"100",START.minusSeconds(1)))).status());
     }
+    @Test void historicalCurrencyOnlyBlocksWhenNeededForFirstPlaceTie() {
+        var old = new PaymentRecord("e".repeat(64), A, "Player", new BigDecimal("90"), "EUR",
+                "Complete", START.minusSeconds(1), false, false, List.of(1), END);
+        var first = payment("a", A, "30", START);
+        var second = payment("b", B, "29", START);
+        assertEquals(A, decide(List.of(old, first, second)).playerId());
+        assertEquals(B, decide(List.of(first, old, payment("b", B, "31", START))).playerId());
+        assertEquals(MonthlyWinner.Status.HOLD, decide(List.of(first, payment("b", B, "30.00", START), old)).status());
+        assertEquals(MonthlyWinner.Status.NO_WINNER, decide(List.of(old, second)).status());
+    }
+    @Test void evenSmallForeignPaymentDuringMonthHoldsDecision() {
+        var foreign = new PaymentRecord("e".repeat(64), B, "Player", BigDecimal.ONE, "EUR",
+                "Complete", START, false, false, List.of(1), END);
+        assertEquals(MonthlyWinner.Status.HOLD, decide(List.of(payment("a", A, "31", START), foreign)).status());
+    }
     @Test void invalidRowsCannotAward() {
         var row = payment("a",A,"30",START);
         assertEquals(MonthlyWinner.Status.HOLD,decide(List.of(row,row)).status());

@@ -254,7 +254,7 @@ public final class TebexClient {
                     if(new BigDecimal(stringValue(raw,"amount").orElseThrow()).signum()<0)
                         throw new TebexException("Award input contained a negative amount");
                     if(!Set.of("complete","completed","successful","success","paid","refund","refunded","chargeback",
-                            "cancelled","canceled","failed","pending","denied","void","voided")
+                            "cancelled","canceled","failed","pending","denied","declined","void","voided")
                             .contains(normalizeStatus(stringValue(raw,"status").orElseThrow())))
                         throw new TebexException("Award input contained an unknown payment status");
                 }
