@@ -72,8 +72,18 @@ Readers do not grant. Test with a synthetic month and isolated permissions stora
 Do not enable while any legacy draft decision or in-flight save is unresolved.
 
 `glorious.live-enabled` defaults to false. Before activation, provision and
-review the five InnoDB tables in `glorious-schema.sql`, verify backup and
-permissions, and perform separate Paper/LuckPerms and MariaDB concurrency tests.
+review the four runtime tables in `glorious-schema.sql` (control, accounts,
+awards and recoveries). The legacy payer review table is unused by this flow.
+Keep any existing historical records intact. Verify backups and permissions
+and run isolated Paper/LuckPerms and MariaDB concurrency tests.
+
+Before writing the activation boundary the publisher checks the four runtime
+tables for required columns and unique keys. On MariaDB it requires InnoDB
+for these tables and the existing publisher projection. A failed check holds
+initialization without advancing the activation clock. No tables are created
+by the plugin. This check does not establish write privileges or verify the
+accuracy of existing account links.
+
 For an `UNCERTAIN` or interrupted `GRANTING` decision, check
 `/edonors glorious status <yyyy-mm>` for the store UUID and the Minecraft winner UUID. Use the latter for confirmation. On the next
 eligible refresh with a stable scan, the publisher searches LuckPerms storage

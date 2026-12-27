@@ -42,10 +42,55 @@ public final class JdbcAwardJournal {
             catch(Exception error) { try {c.rollback();} catch(SQLException rollback) {error.addSuppressed(rollback);} throw error instanceof SQLException s?s:new SQLException("Award journal failed",error); }
         }
     }
+    /** Validate the runtime schema before starting the first eligible month. No DDL here. */
+    private void checkSchema(Connection c) throws SQLException {
+        if (dialect == Dialect.MARIADB) {
+            try (var stmt = c.createStatement(); var rows = stmt.executeQuery("""
+                    SELECT COUNT(*) FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA=DATABASE() AND ENGINE='InnoDB' AND TABLE_NAME IN (
+                    'enthusiadonors_glorious_accounts', 'enthusiadonors_glorious_control',
+                    'enthusiadonors_glorious_awards', 'enthusiadonors_glorious_recoveries',
+                    'enthusiadonors_test_projection')
+                    """)) {
+                if (!rows.next() || rows.getInt(1) != 5)
+                    throw new SQLException("Glorious requires transactional publisher and award tables");
+            }
+        }
+        requireTable(c, "control", "source_id,activated_at,timezone", "source_id");
+        requireTable(c, "accounts", "source_id,store_uuid,minecraft_uuid,reviewer_uuid,evidence_digest",
+                "source_id,store_uuid", "source_id,minecraft_uuid");
+        requireTable(c, "awards", "source_id,month_key,store_uuid,winner_uuid,state", "source_id,month_key");
+        requireTable(c, "recoveries", "source_id,month_key,winner_uuid,reviewer_uuid,evidence_digest,resolved_at",
+                "source_id,month_key");
+    }
+
+    private void requireTable(Connection c, String suffix, String columns, String... keys) throws SQLException {
+        String table = "enthusiadonors_glorious_" + suffix;
+        // Only hard-coded table and column lists enter the query.
+        try (var stmt = c.createStatement();
+             var ignored = stmt.executeQuery("SELECT " + columns + " FROM " + table + " WHERE 1=0")) {
+            // Resolve the columns and check read access without retrieving donor data.
+        }
+        Map<String, SortedMap<Integer, String>> indexes = new HashMap<>();
+        try (var rows = c.getMetaData().getIndexInfo(c.getCatalog(), null, table, true, false)) {
+            while (rows.next()) {
+                String name = rows.getString("INDEX_NAME");
+                if (name == null || rows.getBoolean("NON_UNIQUE") || !table.equals(rows.getString("TABLE_NAME"))) continue;
+                indexes.computeIfAbsent(name, ignored -> new TreeMap<>())
+                        .put(rows.getInt("ORDINAL_POSITION"), rows.getString("COLUMN_NAME"));
+            }
+        }
+        for (String key : keys) {
+            if (indexes.values().stream().noneMatch(index -> key.equals(String.join(",", index.values()))))
+                throw new SQLException("Missing unique key on " + table + " (" + key + ")");
+        }
+    }
+
     /** Initializes once using database time; a later restart cannot move activation backward. */
     public ActivationBoundary activate(String token,long epoch,ZoneId timezone) throws SQLException {
         Objects.requireNonNull(timezone);
         return transaction(token,epoch,(c,now)->{
+            checkSchema(c);
             try(PreparedStatement p=c.prepareStatement(insertIgnore()+"enthusiadonors_glorious_control(source_id,activated_at,timezone) VALUES (?,?,?)")) {
                 p.setString(1,source);p.setLong(2,now);p.setString(3,timezone.getId());p.executeUpdate();
             }

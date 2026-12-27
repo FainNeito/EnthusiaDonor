@@ -577,3 +577,30 @@ ranks. Each run used a new database and synthetic UUID.
   evidence. No automated ownership challenge is provided. The test database
   differs from production MySQL. No live schema, binding, rank, deployment or
   restart changes. Keep awards disabled until provisioning and link review.
+
+## PR 6 — activation schema checks
+
+- Requirement. Do not start the award clock against an incomplete schema.
+  Check the runtime tables under the publisher lease before first activation.
+  The historical payer review API is outside the leaderboard award path.
+  Its table is omitted from new provisioning. Existing tables are untouched.
+- Red. On 16ba861 three tests unexpectedly activated with a missing recovery
+  table, a legacy award missing the store identity or no unique reverse
+  account link. See activation-red.log.
+- Green. All 17 journal tests passed. Offline clean verify passed 398 tests
+  with zero skips. The relay build passed. The MariaDB disconnect fixture
+  rejected incomplete provisioning, accepted the four runtime tables without
+  a payer review table and passed all three takeover checks. Isolated Paper
+  and LuckPerms passed the mapped UUID and uncertain recovery rehearsal with
+  one eligible monthly award and zero historical grants.
+- Provisioning. A disposable MariaDB rehearsal rejected wrong database and
+  source targets and preserved existing rows on repeat. The three approved
+  empty tables were created alongside the existing mapping table. Readback
+  confirmed InnoDB, expected columns and primary keys, zero Glorious rows,
+  all original tables and an active publisher lease. The new plugin was not
+  deployed. No live account links, activation, rank changes or restarts.
+- Review. Reconcile ownership independently before approving links. Verify
+  reviewer and publisher permission separation and real feed completeness
+  before activation. No real payment calls. Evidence under the glorious job
+  outputs includes activation-suite.log, activation-relay.log,
+  activation-paper.log and glorious-three-readback.txt.

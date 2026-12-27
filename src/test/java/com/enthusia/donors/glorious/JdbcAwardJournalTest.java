@@ -303,4 +303,39 @@ class JdbcAwardJournalTest {
             }
         }
     }
+
+    @Test void missingRecoveryTableDoesNotStartActivationClock() throws Exception {
+        setup();
+        try (var c = open(); var s = c.createStatement()) {
+            s.execute("DROP TABLE enthusiadonors_glorious_recoveries");
+        }
+        assertActivationRejected();
+    }
+
+    @Test void legacySingleIdentityAwardsCannotActivate() throws Exception {
+        setup();
+        try (var c = open(); var s = c.createStatement()) {
+            s.execute("ALTER TABLE enthusiadonors_glorious_awards DROP COLUMN store_uuid");
+        }
+        assertActivationRejected();
+    }
+
+    @Test void missingReverseAccountUniquenessCannotActivate() throws Exception {
+        setup();
+        try (var c = open(); var s = c.createStatement()) {
+            s.execute("DROP TABLE enthusiadonors_glorious_accounts");
+            s.execute("CREATE TABLE enthusiadonors_glorious_accounts(source_id TEXT,store_uuid TEXT,minecraft_uuid TEXT,reviewer_uuid TEXT,evidence_digest TEXT,PRIMARY KEY(source_id,store_uuid))");
+        }
+        assertActivationRejected();
+    }
+
+    private void assertActivationRejected() throws SQLException {
+        var journal = new JdbcAwardJournal(this::open, JdbcAwardJournal.Dialect.SQLITE, "test");
+        assertThrows(SQLException.class, () -> journal.activate("owner", 7, UTC));
+        try (var c = open(); var s = c.createStatement();
+             var rows = s.executeQuery("SELECT COUNT(*) FROM enthusiadonors_glorious_control")) {
+            assertTrue(rows.next());
+            assertEquals(0, rows.getInt(1));
+        }
+    }
 }

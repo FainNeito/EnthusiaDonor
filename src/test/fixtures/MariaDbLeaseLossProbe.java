@@ -31,6 +31,20 @@ public final class MariaDbLeaseLossProbe {
         }
         AtomicLong connId=new AtomicLong();
         JdbcAwardJournal journal=new JdbcAwardJournal(()->{Connection c=open();try(Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT CONNECTION_ID()")){r.next();connId.set(r.getLong(1));}return c;},JdbcAwardJournal.Dialect.MARIADB,"fixture");
+        try {
+            journal.activate("owner",1,ZoneOffset.UTC);
+            throw new AssertionError("incomplete schema activated");
+        } catch (SQLException expected) { }
+        try (Connection c=open(); Statement s=c.createStatement()) {
+            try (var rows=s.executeQuery("SELECT COUNT(*) FROM enthusiadonors_glorious_control")) {
+                check(rows.next() && rows.getInt(1)==0,"partial schema started activation clock");
+            }
+            s.execute("CREATE TABLE enthusiadonors_glorious_recoveries(source_id VARCHAR(64),month_key CHAR(7),winner_uuid CHAR(36),reviewer_uuid CHAR(36),evidence_digest CHAR(64),resolved_at BIGINT,PRIMARY KEY(source_id,month_key)) ENGINE=InnoDB");
+            s.executeUpdate("INSERT INTO enthusiadonors_glorious_control VALUES('fixture',1577836800000,'Z')");
+        }
+        check(journal.activate("owner",1,ZoneOffset.UTC).activatedAt().toEpochMilli()==1577836800000L,
+                "valid schema lost activation boundary");
+        System.out.println("PASS: incomplete schema held and four runtime tables accepted without payer reviews");
         var pool=Executors.newSingleThreadExecutor();
         try {
             var entered=new CountDownLatch(1);var resume=new CountDownLatch(1);var external=new AtomicInteger();
@@ -45,9 +59,6 @@ public final class MariaDbLeaseLossProbe {
             entered=new CountDownLatch(1);resume=new CountDownLatch(1);final var checked=entered;final var continueWrite=resume;
             var month=YearMonth.of(2020,1);
             var winner=new MonthlyWinner.Decision(MonthlyWinner.Status.WINNER,account,new java.math.BigDecimal("30"));
-            try(Connection c=open();Statement s=c.createStatement()) {
-                s.executeUpdate("INSERT INTO enthusiadonors_glorious_control VALUES('fixture',1577836800000,'Z')");
-            }
             var decision=journal.decide("owner",3,ZoneOffset.UTC,AwardDecision.winner(month,account));
             check(journal.transition("owner",3,month,AwardDecision.State.READY,AwardDecision.State.GRANTING),"claim failed");
             Future<?> ambiguous=pool.submit(()->{try {journal.guardedGrant("owner",3,store,account,(id,valid)->{check(valid.getAsBoolean(),"lease check failed");checked.countDown();await(continueWrite);external.incrementAndGet();return AwardCoordinator.GrantResult.SAVED;});throw new AssertionError("lost DB transaction unexpectedly committed");}catch(SQLException expected) { }});
